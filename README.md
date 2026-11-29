@@ -395,9 +395,10 @@ Todo dia às 03:17 (Fortaleza) — ou em *Actions → Backup diário (banco e fo
 
 **Recomendado (gratuito):** o GitHub Pages gratuito exige o repositório do site público, mas os backups contêm dados
 pessoais (LGPD), mesmo cifrados. Crie um **segundo repositório, privado** (ex.: `protocolo-backup`), copie para ele
-`.github/workflows/backup.yml`, `scripts/backup_pg.sh` e `scripts/backup_fotos.py`, cadastre lá os segredos abaixo e
-**desative** a rotina de backup no repositório público (*Actions → Backup diário → ⋯ → Disable workflow*), deixando-a
-rodar só no privado. Repositórios privados têm 2.000 minutos de Actions grátis por mês; esta rotina usa cerca de 2 por dia.
+`.github/workflows/backup.yml`, `scripts/backup_pg.sh` e `scripts/backup_fotos.py` e cadastre lá os segredos abaixo.
+No repositório público, **deixe a rotina ligada, mas sem os segredos** `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` e
+`SUPABASE_SERVICE_KEY`: ali ela não copia dados, só mantém o Supabase ativo e as rotinas agendadas ligadas (avisará
+"Backup NÃO executado", o que é esperado). Repositórios privados têm 2.000 minutos de Actions grátis por mês; esta rotina usa cerca de 2 por dia.
 
 Para ligar (uma vez), em *Settings → Secrets and variables → Actions*:
 | Onde | Nome | O que é |
