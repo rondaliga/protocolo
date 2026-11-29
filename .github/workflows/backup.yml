@@ -26,7 +26,7 @@ jobs:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-      PG_VERSAO: ${{ vars.BACKUP_PG_VERSION || '17' }}
+      PG_VERSAO: ${{ vars.BACKUP_PG_VERSION }}   # opcional: em branco = mesma versão do banco
       # Release mensal permanente: ligada por padrão só em repositório privado (dados pessoais — LGPD).
       # A variável BACKUP_RELEASES = true/false força a escolha.
       BACKUP_RELEASES: ${{ vars.BACKUP_RELEASES }}
@@ -69,15 +69,25 @@ jobs:
           # nos 3 primeiros dias do mês, refaz também as fotos do mês anterior (fecha o mês com folga)
           if [ "$(date -u +%-d)" -le 3 ]; then echo "anterior=$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Instalar pg_dump ${{ env.PG_VERSAO }}
+      - name: Instalar pg_dump da versão do banco
         if: steps.cfg.outputs.banco == 'true'
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
             | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
-          sudo apt-get update -qq && sudo apt-get install -y -qq "postgresql-client-$PG_VERSAO" >/dev/null
-          echo "/usr/lib/postgresql/$PG_VERSAO/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -qq
+          command -v psql >/dev/null || sudo apt-get install -y -qq postgresql-client >/dev/null
+          # o pg_dump precisa ser da mesma versão do banco ou mais nova: pergunta ao próprio banco
+          servidor="$(psql "$SUPABASE_DB_URL" -tAc "select current_setting('server_version_num')::int / 10000")"
+          v="${PG_VERSAO:-$servidor}"
+          if [ "$v" -lt "$servidor" ]; then
+            echo "::warning::BACKUP_PG_VERSION=$v é menor que a versão do banco ($servidor); usando $servidor. Apague ou corrija a variável."
+            v="$servidor"
+          fi
+          echo "Banco: PostgreSQL $servidor; pg_dump: $v"
+          sudo apt-get install -y -qq "postgresql-client-$v" >/dev/null
+          echo "/usr/lib/postgresql/$v/bin" >> "$GITHUB_PATH"
 
       - name: Backup do banco
         if: steps.cfg.outputs.banco == 'true'

@@ -408,13 +408,14 @@ Para ligar (uma vez), em *Settings → Secrets and variables → Actions*:
 | Secret | `SUPABASE_SERVICE_KEY` | Chave **service_role / secret** (Project Settings → API Keys), usada **só** para ler as fotos. Nunca coloque essa chave no site nem em `Variables`. Sem ela o banco é copiado e as fotos não. |
 | Variable | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | As mesmas do site (já cadastradas no repositório do site; cadastre também no repositório privado). |
 
-Variáveis opcionais: `BACKUP_PG_VERSION` (padrão 17; use a versão do seu projeto Supabase, em *Project Settings → Infrastructure*),
+Variáveis opcionais: `BACKUP_PG_VERSION` (em branco = a rotina usa a mesma versão do banco, descoberta automaticamente; recomendado),
 `BACKUP_RETENCAO_DIAS` (padrão 30) e `BACKUP_RELEASES`. Sem os segredos o fluxo só mantém o projeto ativo e avisa, sem falhar.
 **Confira de vez em quando** (ex.: todo mês) se a última execução em *Actions* ficou verde.
 
 **Restaurar o banco** (num projeto novo com o `instalacao_completa.sql` já aplicado, ou vazio):
 ```bash
 gpg --output backup.dump --decrypt banco-AAAA-MM.dump.gpg
+# use pg_restore da mesma versão do banco (ou mais nova); o log da rotina mostra qual foi usada
 pg_restore --no-owner --clean --if-exists --dbname "$SUPABASE_DB_URL" backup.dump
 ```
 **Restaurar as fotos** (um arquivo por mês; não sobrescreve fotos que já existam no bucket):
