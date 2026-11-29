@@ -703,7 +703,7 @@ end $$;
 do $$
 declare r text;
 begin
-  perform t.afirma('schema_versao registra os 16 arquivos', (select count(*) from public.schema_versao) = 16 and public.versao_schema() = 16);
+  perform t.afirma('schema_versao registra os 17 arquivos', (select count(*) from public.schema_versao) = 17 and public.versao_schema() = 17);
   perform t.afirma('tabela schema_versao não é legível pelo cliente', not has_table_privilege('authenticated', 'public.schema_versao', 'select'));
   update public.parametros set valor = '4' where chave = 'alerta_prazo_dias';
   perform t.afirma('semáforo "vence em breve" acompanha o parâmetro de antecedência',
@@ -719,7 +719,7 @@ begin
   perform t.afirma('retenção é negada a quem não é gestor', r like 'ERRO:%', r);
   r := t.como('gestor@x', $q$select public.exportar_backup()::text$q$);
   perform t.afirma('gestor exporta o backup completo', (r::jsonb ? 'protocolos') and (r::jsonb ? 'tramites') and (r::jsonb ? 'auditoria')
-     and (r::jsonb->>'versao_schema') = '16', left(r, 120));
+     and (r::jsonb->>'versao_schema') = '17', left(r, 120));
   perform t.afirma('backup não leva a imagem da assinatura', r not like '%assinatura_png%');
   perform t.afirma('exportação do backup é registrada na trilha', exists (select 1 from public.auditoria where acao = 'BACKUP_EXPORTADO')
      and t.como('gestor@x', 'select (public.verificar_auditoria()->>''ok'')') = 'true');
@@ -1370,5 +1370,102 @@ begin
      exists (select 1 from jsonb_array_elements(j->'por_usuario') u where (u->>'usuario') = 'João Adm' and (u->>'etapa2')::int > 0));
   perform t.afirma('tendência diária traz registrados e concluídos',
      jsonb_typeof(j->'por_dia') = 'array' and (select bool_and(d ? 'registrados' and d ? 'concluidos') from jsonb_array_elements(j->'por_dia') d));
+end $$;
+-- ---------------------------------------------------------------- 17. dados do documento (campos opcionais)
+do $$
+declare r text; j jsonb; v_id bigint; v_id2 bigint;
+begin
+  -- registro sem nenhum campo novo continua funcionando (todos opcionais)
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Carta simples sem dados extras','1111')::text$q$);
+  perform t.afirma('campos do documento são opcionais', (r::jsonb->>'ok') = 'true', r);
+  v_id2 := (r::jsonb->>'id')::bigint;
+  perform t.afirma('sem dados extras, os quatro campos ficam vazios',
+     (select remetente is null and num_documento is null and num_processo is null and rastreio is null from public.protocolos where id = v_id2));
+
+  -- registro com os quatro campos: normaliza processo (CNJ) e rastreio
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Mandado de intimação', '1111', null, 'correspondencia', false, null, null,
+        '  2ª Vara   Cível de Natal ', 'Ofício nº 77/2026', '08012347620268205001', ' aa 123456789 br ')::text$q$);
+  perform t.afirma('registro com os quatro campos', (r::jsonb->>'ok') = 'true', r);
+  v_id := (r::jsonb->>'id')::bigint;
+  perform t.afirma('remetente sem espaços sobrando', (select remetente from public.protocolos where id = v_id) = '2ª Vara Cível de Natal');
+  perform t.afirma('processo CNJ gravado formatado', (select num_processo from public.protocolos where id = v_id) = '0801234-76.2026.8.20.5001',
+     (select num_processo from public.protocolos where id = v_id));
+  perform t.afirma('rastreio em maiúsculas e sem espaços', (select rastreio from public.protocolos where id = v_id) = 'AA123456789BR');
+  perform t.afirma('dados do documento vão para a trilha',
+     exists (select 1 from public.auditoria where protocolo_id = v_id and acao = 'PROTOCOLO_CRIADO' and detalhes->>'num_processo' = '0801234-76.2026.8.20.5001'));
+
+  -- validações
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Mandado de intimação', '1111', null, 'correspondencia', false, null, null,
+        null, null, '0801234-77.2026.8.20.5001', null)::text$q$);
+  perform t.afirma('processo CNJ com dígito verificador errado é recusado', r like 'ERRO:%dígito verificador%', r);
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Processo administrativo', '1111', null, 'correspondencia', false, null, null,
+        null, null, 'SEI 0001/2026', null)::text$q$);
+  perform t.afirma('processo fora do padrão CNJ é aceito como texto', (r::jsonb->>'ok') = 'true', r);
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Carta registrada', '1111', null, 'correspondencia', false, null, null,
+        null, null, null, 'AA-12#')::text$q$);
+  perform t.afirma('rastreio com caractere inválido é recusado', r like 'ERRO:%rastreio%', r);
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Carta registrada', '1111', null, 'correspondencia', false, null, null,
+        'Fulano 123.456.789-09', null, null, null)::text$q$);
+  perform t.afirma('CPF no remetente é recusado', r like 'ERRO:%CPF%', r);
+
+  -- leitura: detalhe e lista trazem os campos; busca acha pelo remetente, pelo rastreio e pelos dígitos do processo
+  j := t.como('adm@x', format('select public.detalhe_protocolo(%s)::text', v_id))::jsonb;
+  perform t.afirma('detalhe traz os dados do documento', j->>'remetente' = '2ª Vara Cível de Natal' and j->>'rastreio' = 'AA123456789BR', j::text);
+  j := t.como('adm@x', $q$select public.listar_livro('vara cível de natal')::text$q$)::jsonb;
+  perform t.afirma('busca pelo remetente', (j->>'total')::int = 1, j::text);
+  j := t.como('adm@x', $q$select public.listar_livro('aa123456789br')::text$q$)::jsonb;
+  perform t.afirma('busca pelo código de rastreio', (j->>'total')::int = 1, j::text);
+  j := t.como('adm@x', $q$select public.listar_livro('08012347620268205001')::text$q$)::jsonb;
+  perform t.afirma('busca pelo processo só com dígitos', (j->>'total')::int = 1, j::text);
+  j := t.como('adm@x', $q$select public.listar_livro('0801234-76.2026.8.20.5001')::text$q$)::jsonb;
+  perform t.afirma('busca pelo processo formatado', (j->>'total')::int = 1, j::text);
+
+  -- correção: setor não pode; PIN errado não grava; sem mudança é recusada; mudança fica no histórico e na trilha
+  r := t.como('jur@x', format($q$select public.corrigir_dados_documento(%s,'Mandado de intimação','X',null,null,null,'erro de digitação no remetente','3333')::text$q$, v_id));
+  perform t.afirma('setor não corrige dados do documento', r like 'ERRO:%permissão%', r);
+  r := t.como('adm@x', format($q$select public.corrigir_dados_documento(%s,'Mandado de intimação','2ª Vara Cível de Natal','Ofício nº 77/2026','0801234-76.2026.8.20.5001','AA123456789BR','nada mudou de verdade aqui','2222')::text$q$, v_id));
+  perform t.afirma('correção sem mudança é recusada', r like 'ERRO:%Nenhum dado%', r);
+  r := t.como('adm@x', format($q$select public.corrigir_dados_documento(%s,'Mandado de intimação','3ª Vara Cível de Natal','Ofício nº 77/2026','0801234-76.2026.8.20.5001',null,'remetente digitado errado','9999')::text$q$, v_id));
+  perform t.afirma('correção com PIN errado não grava', (r::jsonb->>'ok') = 'false'
+     and (select remetente from public.protocolos where id = v_id) = '2ª Vara Cível de Natal', r);
+  r := t.como('adm@x', format($q$select public.corrigir_dados_documento(%s,'Mandado de intimação nº 9','3ª Vara Cível de Natal','Ofício nº 77/2026','0801234-76.2026.8.20.5001',null,'remetente digitado errado','2222')::text$q$, v_id));
+  perform t.afirma('correção dos dados do documento', (r::jsonb->>'ok') = 'true', r);
+  perform t.afirma('novos valores gravados (rastreio apagado)',
+     (select remetente = '3ª Vara Cível de Natal' and rastreio is null from public.protocolos where id = v_id));
+  perform t.afirma('cada campo alterado fica no histórico',
+     (select count(*) from public.correcoes_dados where protocolo_id = v_id) = 2
+     and exists (select 1 from public.correcoes_dados where protocolo_id = v_id and campo = 'rastreio' and valor_anterior = 'AA123456789BR' and valor_novo is null));
+  perform t.afirma('descrição alterada junto vai para o histórico de descrição',
+     exists (select 1 from public.correcoes_descricao where protocolo_id = v_id and descricao_nova = 'Mandado de intimação nº 9'));
+  perform t.afirma('correção registrada na trilha como correção',
+     exists (select 1 from public.auditoria where protocolo_id = v_id and acao = 'DADOS_DOCUMENTO_CORRIGIDOS')
+     and public._categoria_auditoria('DADOS_DOCUMENTO_CORRIGIDOS') = 'correcao');
+  j := t.como('adm@x', format('select public.detalhe_protocolo(%s)::text', v_id))::jsonb;
+  perform t.afirma('detalhe traz o histórico de correções dos dados', jsonb_array_length(j->'correcoes_dados') = 2, j->>'correcoes_dados');
+
+  -- imutabilidade: nem a service_role altera os campos fora da função de correção; histórico é imutável
+  begin
+    update public.protocolos set remetente = 'Outro' where id = v_id;
+    perform t.afirma('update direto nos dados do documento é bloqueado', false);
+  exception when others then
+    perform t.afirma('update direto nos dados do documento é bloqueado', sqlerrm like '%correção com justificativa%', sqlerrm);
+  end;
+  begin
+    update public.correcoes_dados set valor_novo = 'x' where protocolo_id = v_id;
+    perform t.afirma('histórico de correções é imutável', false);
+  exception when others then
+    perform t.afirma('histórico de correções é imutável', sqlerrm like '%imutável%', sqlerrm);
+  end;
+
+  -- exclusão pelo gestor leva junto o histórico de correções
+  r := t.como('gestor@x', format($q$select public.excluir_protocolo(%s,'registro de teste da migração 17','5555')::text$q$, v_id));
+  perform t.afirma('gestor exclui protocolo com correções de dados', (r::jsonb->>'ok') = 'true'
+     and not exists (select 1 from public.correcoes_dados where protocolo_id = v_id), r);
+
+  -- versão do banco
+  perform t.afirma('versão do banco é a 17', public.versao_schema() = 17 and public._versao_esperada() = 17);
+  j := t.como('gestor@x', 'select public.painel_diagnostico()::text')::jsonb;
+  perform t.afirma('diagnóstico reconhece a versão 17',
+     exists (select 1 from jsonb_array_elements(j->'itens') i where i->>'item' = 'Versão do banco' and i->>'nivel' = 'ok'), j::text);
 end $$;
 \echo '=== TODOS OS TESTES DO SCHEMA PASSARAM ==='

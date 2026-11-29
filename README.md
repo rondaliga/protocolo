@@ -61,7 +61,7 @@ legacy/                    versão Python anterior (referência)
    **Depois rode `supabase/05_melhorias.sql`** (versão do banco, índices, backup e retenção — seção 4E).
    **Por fim, rode `supabase/06_inatividade.sql`** (tempo de inatividade ajustável — seção 4E).
    **Depois rode `supabase/07_mfa.sql`** (verificação em duas etapas — seção 4F) **`supabase/08_fluxo.sql`** (devolução, reencaminhamento e atalhos — seção 4G) **e `supabase/09_alertas_imediatos.sql`** (alertas imediatos e e-mail pelo Brevo — seção 4H).
-   **Ordem obrigatória: schema.sql → 02 → 03 → 04 → 05 → 06 → 07.** Se rodar um arquivo antigo de novo, rode os seguintes em seguida.
+   **Ordem obrigatória: schema.sql → 02 → 03 → … → 17 (pela numeração).** Se rodar um arquivo antigo de novo, rode os seguintes em seguida.
    **Atalho:** cole `supabase/instalacao_completa.sql` (os nove arquivos na ordem certa, gerado por `scripts/gerar_instalacao.py`).
    Serve para instalação nova **e** para atualização, e pode ser executado quantas vezes quiser.
 3. **Authentication → Sign In / Providers → Email**: mantenha *Email* ligado e **desligue "Allow new users to sign up"**
@@ -373,6 +373,29 @@ fórmula) e **Imprimir/PDF**. Exportações e impressões também ficam registra
 - **Relatório de produtividade por usuário.** O relatório gerencial (Painel de controle → Relatórios) ganhou uma tabela **"Produtividade por usuário"**: quantas etapas cada pessoa realizou no período (1ª/2ª/3ª), separadas por perfil e setor, e o tempo médio de resposta dela nas etapas 2ª e 3ª. Entra também na exportação em Excel e na impressão.
 - **Gráfico de tendência.** O gráfico "Registros por dia" passou a trazer duas séries — **registrados** e **concluídos** — lado a lado em cada dia, para o gestor perceber se o volume represado está crescendo (muitos registros, poucas conclusões) ou diminuindo.
 - Nada disso altera a regra de ouro do sistema: a Trilha de auditoria continua mostrando tudo, para todo gestor, sem exceção — inclusive quem delegou, para quem, quando e o que foi feito por delegação.
+
+## 4P. Dados do documento: remetente, nº do ofício, nº do processo e rastreio (migração 17)
+
+- **Quatro campos opcionais** no registro da Portaria, numa caixa "Dados do documento", logo abaixo da descrição
+  (que continua obrigatória). Nenhum deles é obrigatório:
+  | Campo | Exemplo | O que o sistema faz |
+  |---|---|---|
+  | Remetente / órgão de origem | 2ª Vara Cível de Natal | tira espaços sobrando; recusa CPF |
+  | Nº do ofício / documento | Ofício nº 123/2026 | tira espaços sobrando; recusa CPF |
+  | Nº do processo | 0801234-76.2026.8.20.5001 | com 20 dígitos, confere o **dígito verificador do CNJ** e grava formatado; outros formatos (ex.: SEI) são aceitos como texto |
+  | Código de rastreio | AA123456789BR | grava em maiúsculas e sem espaços |
+- **Onde aparecem:** na lista (uma linha discreta sob a descrição), no detalhe do protocolo, na folha de identificação,
+  na ficha de tramitação e no livro impresso. **Não** entram nos e-mails (mesma regra da descrição — LGPD).
+- **Busca:** o campo "Buscar" do Livro acha também pelo remetente, nº do ofício, nº do processo (com ou sem pontuação)
+  e código de rastreio.
+- **Corrigir dados:** o botão "Corrigir descrição" virou **"Corrigir dados"** (Portaria, ADM e gestor): corrige a descrição
+  e os quatro campos de uma vez, com justificativa e PIN. Os valores anteriores ficam no **histórico de alterações**,
+  na ficha impressa e na trilha (ação `DADOS_DOCUMENTO_CORRIGIDOS`); campo deixado em branco é apagado.
+- **Celular e computador:** no computador os campos ficam em duas colunas; no celular, um embaixo do outro.
+- **Ordem de atualização:** rode o `instalacao_completa.sql` (ou só o `17_campos_estruturados.sql`) no SQL Editor
+  **antes** de publicar o site novo. Se o site for publicado antes, o registro sem esses campos continua funcionando,
+  mas preencher os campos ou corrigir dados dá erro até o banco ser atualizado.
+- A partir desta migração, a verificação da instalação pergunta a versão esperada à função `_versao_esperada()`.
 
 ## 4F. Versão 6 — backup agendado, verificação em duas etapas, aviso de logout e rascunho
 

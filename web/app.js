@@ -70,6 +70,56 @@
   const prazoHtml = (x) => (x.status === 'concluido' ? '<span class="sem concluido">Concluído</span>'
     : `<span class="sem ${esc(x.semaforo)}">${esc(SEM[x.semaforo] || x.semaforo)}</span>${x.prazo_data ? `<small class="et-sub">${data(x.prazo_data + 'T12:00:00')} · ${esc(diasTxt(x))}</small>` : ''}`);
   const tipoHtml = (x) => (x.tipo === 'judicial' ? '<span class="tipo-jud">JUDICIAL</span>' : '') + (x.urgente ? '<span class="tipo-urg">URGENTE</span>' : '');
+  // ---- dados do documento (campos opcionais) --------------------------------------------------------
+  const DOC_CAMPOS = [['remetente', 'Remetente'], ['num_documento', 'Nº do ofício/documento'],
+    ['num_processo', 'Nº do processo'], ['rastreio', 'Código de rastreio']];
+  const DOC_ROTULO = Object.fromEntries(DOC_CAMPOS);
+  // Nº do processo: 20 dígitos = padrão CNJ (confere o dígito verificador, módulo 97, e formata); outro formato vale como texto
+  function conferirProcesso(valor) {
+    const v = String(valor || '').trim().replace(/\s+/g, ' ');
+    if (!v) return { ok: true, valor: '' };
+    const d = v.replace(/\D/g, '');
+    if (d.length === 20 && /^[0-9.\-/ ]+$/.test(v)) {
+      const resto = Number(BigInt(d.slice(0, 7) + d.slice(9) + '00') % 97n);
+      if (98 - resto !== Number(d.slice(7, 9))) return { ok: false, valor: v, erro: 'O dígito verificador não confere. Confira os números do processo.' };
+      return { ok: true, valor: `${d.slice(0, 7)}-${d.slice(7, 9)}.${d.slice(9, 13)}.${d.slice(13, 14)}.${d.slice(14, 16)}.${d.slice(16)}` };
+    }
+    if (/^[0-9.\-/ ]+$/.test(v) && d.length > 13 && d.length < 20) return { ok: false, valor: v, erro: `Faltam ${20 - d.length} dígito(s) para o padrão CNJ (20 dígitos).` };
+    return { ok: true, valor: v };
+  }
+  const normalizarRastreio = (v) => String(v || '').replace(/\s+/g, '').toUpperCase();
+  function erroCampo(input, msg) {
+    let el = input.parentElement.querySelector('.campo-erro');
+    if (!msg) { if (el) el.remove(); input.removeAttribute('aria-invalid'); return; }
+    if (!el) { el = document.createElement('span'); el.className = 'campo-erro'; el.setAttribute('role', 'alert'); input.insertAdjacentElement('afterend', el); }
+    el.textContent = msg; input.setAttribute('aria-invalid', 'true');
+  }
+  function conferirCamposDoc(form) {      // formata e valida antes de enviar; devolve false (e foca) se houver erro
+    const proc = form.num_processo, r = conferirProcesso(proc.value);
+    if (r.ok) { proc.value = r.valor; erroCampo(proc, ''); } else { erroCampo(proc, r.erro); proc.focus(); return false; }
+    form.rastreio.value = normalizarRastreio(form.rastreio.value);
+    return true;
+  }
+  function ligarCamposDoc(form) {
+    form.num_processo.addEventListener('blur', () => { const r = conferirProcesso(form.num_processo.value); if (r.ok) form.num_processo.value = r.valor; erroCampo(form.num_processo, r.ok ? '' : r.erro); });
+    form.num_processo.addEventListener('input', () => erroCampo(form.num_processo, ''));
+    form.rastreio.addEventListener('blur', () => { form.rastreio.value = normalizarRastreio(form.rastreio.value); });
+  }
+  const limparErrosDoc = (form) => DOC_CAMPOS.forEach(([c]) => erroCampo(form[c], ''));
+  // no registro só vão os campos preenchidos (assim o registro sem esses dados funciona mesmo antes da migração 17);
+  // na correção vão todos, porque campo vazio significa "apagar"
+  const argsDoc = (form, todos = false) => Object.fromEntries(DOC_CAMPOS.map(([c]) => [`p_${c}`, form[c].value.trim()])
+    .filter(([, v]) => todos || v));
+  // linha discreta sob a descrição (lista e livro impresso)
+  const docMetaPartes = (x) => [x.remetente, x.num_documento, x.num_processo && `Proc. ${x.num_processo}`, x.rastreio && `Rastreio ${x.rastreio}`].filter(Boolean);
+  // lista: remetente numa linha; nº do ofício, processo e rastreio na de baixo (cada um sem quebrar no meio)
+  const docMetaHtml = (x) => {
+    const ids = [x.num_documento, x.num_processo && `Proc. ${x.num_processo}`, x.rastreio && `Rastreio ${x.rastreio}`].filter(Boolean);
+    if (!x.remetente && !ids.length) return '';
+    return `<span class="doc-meta">${x.remetente ? `<span class="rem">${esc(x.remetente)}</span>` : ''}${ids.length
+      ? `<span class="ids">${ids.map((t) => `<span>${esc(t)}</span>`).join(' ')}</span>` : ''}</span>`;
+  };
+
   const ondeHtml = (x) => {
     if (x.status === 'concluido') return `${chip(x.status)}<small>Entregue a ${esc(x.e3_setor || '')}</small>`;
     if (x.devolvido) return `<span class="chip devolvido">Devolvido ao ADM</span><small>Devolvido por ${esc(x.devolvido_por || 'o setor')} · ${esc(ha(x.aguardando_desde))}</small>`;
@@ -437,7 +487,7 @@
     $('#tbody').innerHTML = r.itens.map((x) => `
       <tr data-id="${esc(x.id)}" tabindex="0" class="${x.semaforo === 'vencido' && x.status !== 'concluido' ? 'linha-vencida' : ''}">
         <td class="num">${esc(x.numero)}</td>
-        <td class="desc">${tipoHtml(x)}${esc(x.descricao)}${x.ambiente === 'teste' ? ' <span class="tag teste" title="Registro de teste técnico: não entra nos relatórios nem no histórico operacional">TESTE</span>' : ''}${x.n_correcoes ? ' <span class="tag">corrigida</span>' : ''}${x.n_fotos ? ' <span class="tag" data-ico="camera" title="Com foto" aria-label="Com foto"></span>' : ''}</td>
+        <td class="desc">${tipoHtml(x)}${esc(x.descricao)}${x.ambiente === 'teste' ? ' <span class="tag teste" title="Registro de teste técnico: não entra nos relatórios nem no histórico operacional">TESTE</span>' : ''}${x.n_correcoes ? ' <span class="tag">corrigida</span>' : ''}${x.n_fotos ? ' <span class="tag" data-ico="camera" title="Com foto" aria-label="Com foto"></span>' : ''}${docMetaHtml(x)}</td>
         <td class="onde">${ondeHtml(x)}</td>
         <td class="prazo">${prazoHtml(x)}</td>
         <td>${celulaEtapa(x.e1_em, x.e1_usuario)}</td>
@@ -527,6 +577,14 @@
     const hist = [];
     (p.correcoes || []).forEach((c) => hist.push({ em: c.corrigido_em, tit: 'Descrição corrigida', usr: c.usuario,
       txt: `de “${c.anterior}” para “${c.nova}”`, just: c.justificativa }));
+    const grupos = {};      // uma correção (mesmo ato) altera vários campos: mostra junto
+    (p.correcoes_dados || []).forEach((c) => {
+      const k = `${c.corrigido_em}|${c.usuario}`;
+      (grupos[k] = grupos[k] || { em: c.corrigido_em, tit: 'Dados do documento corrigidos', usr: c.usuario, linhas: [], just: c.justificativa })
+        .linhas.push(`${DOC_ROTULO[c.campo] || c.campo}: ${c.anterior ? `“${c.anterior}”` : '(vazio)'} → ${c.novo ? `“${c.novo}”` : '(vazio)'}`);
+    });
+    const ordemCampo = (l) => DOC_CAMPOS.findIndex(([, rot]) => l.startsWith(`${rot}:`));
+    Object.values(grupos).forEach((g) => hist.push({ em: g.em, tit: g.tit, usr: g.usr, txt: g.linhas.sort((a, b) => ordemCampo(a) - ordemCampo(b)).join('\n'), just: g.just }));
     (p.prazos || []).forEach((h) => hist.push({ em: h.ajustado_em, tit: 'Prazo ajustado', usr: h.usuario,
       txt: `${h.anterior ? data(`${h.anterior}T12:00:00`) : 'sem prazo'} → ${data(`${h.novo}T12:00:00`)}`, just: h.justificativa }));
     (p.movimentacoes || []).forEach((m) => hist.push({ em: m.em, tit: m.tipo === 'devolvido' ? 'Devolvido ao ADM' : 'Reencaminhado', usr: m.usuario,
@@ -534,7 +592,7 @@
     hist.sort((x, y) => String(x.em).localeCompare(String(y.em)));
     const histHtml = hist.length ? `<section class="det-sec"><h3>Histórico de alterações</h3><ul class="hist">
       ${hist.map((h) => `<li><div class="hist-cab"><b>${esc(h.tit)}</b><span>${data(h.em)} ${hora(h.em)} · ${esc(h.usr)}</span></div>
-        <div>${esc(h.txt)}</div><div class="hist-just">Justificativa: ${esc(h.just)}</div></li>`).join('')}</ul></section>` : '';
+        <div class="hist-txt">${esc(h.txt)}</div><div class="hist-just">Justificativa: ${esc(h.just)}</div></li>`).join('')}</ul></section>` : '';
     const tipoTxt = `${p.tipo === 'judicial' ? 'Demanda judicial' : 'Correspondência'}${p.urgente ? ' · URGENTE' : ''}`;
     $('#detalhe-corpo').innerHTML = `
       <div class="det-topo"><div><span class="det-rot">Protocolo</span><h2>${esc(p.numero)}</h2>
@@ -544,6 +602,7 @@
         <div class="resumo-doc"><span>${esc(p.descricao)}</span>
           ${p.n_correcoes ? `<div class="original">Descrição original: ${esc(p.descricao_original)}</div>` : ''}</div>
         <dl class="det-grade">
+          ${DOC_CAMPOS.filter(([c]) => p[c]).map(([c, rot]) => `<div><dt>${esc(rot)}</dt><dd class="${c === 'num_processo' || c === 'rastreio' ? 'dd-mono' : ''}">${esc(p[c])}</dd></div>`).join('')}
           <div><dt>Tipo</dt><dd>${esc(tipoTxt)}</dd></div>
           <div><dt>Prazo</dt><dd>${p.prazo_data ? `${p.status === 'concluido' ? `${data(`${p.prazo_data}T12:00:00`)} ` : ''}${prazoHtml(p)}` : 'Sem prazo informado'}</dd></div>
           <div><dt>Onde está agora</dt><dd>${p.status === 'concluido' ? `Entregue (${esc(p.e3_setor || '')})` : ondeHtml(p)}</dd></div>
@@ -557,7 +616,7 @@
       ${histHtml}
       <div class="det-rodape">
         <div class="det-rodape-sec">
-          ${podeCorrigir ? '<button class="btn sec" type="button" data-acao="corrigir" data-ico="editar">Corrigir descrição</button>' : ''}
+          ${podeCorrigir ? '<button class="btn sec" type="button" data-acao="corrigir" data-ico="editar">Corrigir dados</button>' : ''}
           ${podePrazo ? '<button class="btn sec" type="button" data-acao="prazo" data-ico="cronometro">Ajustar prazo</button>' : ''}
           ${podeReenc ? `<button class="btn sec" type="button" data-acao="reencaminhar" data-ico="encaminhar">${p.devolvido ? 'Reencaminhar a um setor' : 'Reencaminhar'}</button>` : ''}
           ${podeDevolver ? '<button class="btn sec" type="button" data-acao="devolver" data-ico="devolver">Devolver ao ADM</button>' : ''}
@@ -633,8 +692,9 @@
   function agendarRascunho() { clearTimeout(rascunhoTimer); rascunhoTimer = setTimeout(salvarRascunho, 500); }
   async function salvarRascunho() {
     const f = $('#form-novo'); if (!estado.sessao || !$('#dlg-novo').open) return;
-    if (!f.descricao.value.trim() && !estado.fotoBlob) { limparRascunho(); return; }
+    if (!f.descricao.value.trim() && !estado.fotoBlob && !DOC_CAMPOS.some(([c]) => f[c].value.trim())) { limparRascunho(); return; }
     const r = { tipo: f.tipo.value, descricao: f.descricao.value, salvoEm: Date.now(), foto: null };
+    DOC_CAMPOS.forEach(([c]) => { r[c] = f[c].value; });
     try { if (estado.fotoBlob) r.foto = await blobParaDataUrl(estado.fotoBlob); } catch { /* sem foto no rascunho */ }
     try { sessionStorage.setItem(chaveRascunho(), JSON.stringify(r)); }
     catch { try { r.foto = null; sessionStorage.setItem(chaveRascunho(), JSON.stringify(r)); } catch { /* armazenamento cheio ou bloqueado */ } }
@@ -646,6 +706,7 @@
     if (['correspondencia', 'judicial'].includes(r.tipo)) f.tipo.value = r.tipo;
     ajustarTipo(); if (!f.tipo.value) return;
     f.descricao.value = String(r.descricao || '').slice(0, 300); $('#cont-desc').textContent = String(f.descricao.value.length);
+    DOC_CAMPOS.forEach(([c]) => { f[c].value = String(r[c] || '').slice(0, Number(f[c].maxLength) || 120); });
     const blob = dataUrlParaBlob(r.foto);
     if (blob) {
       estado.fotoBlob = blob; estado.fotoUrl = URL.createObjectURL(blob);
@@ -656,7 +717,7 @@
   }
 
   function abrirNovo() {
-    const f = $('#form-novo'); f.reset(); $('#cont-desc').textContent = '0'; erroForm(f, '');
+    const f = $('#form-novo'); f.reset(); $('#cont-desc').textContent = '0'; erroForm(f, ''); limparErrosDoc(f);
     limparFoto(); ajustarTipo(); restaurarRascunho();
     prepararAssinatura('novo'); $('#dlg-novo').showModal(); f.descricao.focus();
   }
@@ -770,7 +831,8 @@
     const p = estado.aberto, f = $('#form-correcao');
     f.reset(); erroForm(f, ''); f.dataset.id = String(p.id);
     $('#corr-numero').textContent = p.numero; $('#corr-atual').textContent = p.descricao;
-    f.descricao_nova.value = p.descricao; $('#dlg-correcao').showModal(); f.descricao_nova.focus();
+    f.descricao_nova.value = p.descricao; DOC_CAMPOS.forEach(([c]) => { f[c].value = p[c] || ''; }); limparErrosDoc(f);
+    $('#dlg-correcao').showModal(); f.descricao_nova.focus();
   }
 
 
@@ -859,7 +921,7 @@
         <tr><th>Data</th><th>Hora</th><th>Data</th><th>Hora</th><th>Data</th><th>Hora</th></tr>`;
       const linhas = r.itens.map((x) => `<tr>
         <td><b>${esc(x.numero)}</b></td><td>${data(x.e1_em)}</td><td>${hora(x.e1_em)}</td>
-        <td class="d">${x.tipo === 'judicial' ? '<b>[JUDICIAL' + (x.urgente ? ' URGENTE' : '') + ']</b> ' : ''}${esc(x.descricao)}${x.n_correcoes ? ' <i>(descrição corrigida)</i>' : ''}${x.prazo_data ? `<br><small>Prazo: ${data(x.prazo_data + 'T12:00:00')}</small>` : ''}</td>
+        <td class="d">${x.tipo === 'judicial' ? '<b>[JUDICIAL' + (x.urgente ? ' URGENTE' : '') + ']</b> ' : ''}${esc(x.descricao)}${x.n_correcoes ? ' <i>(descrição corrigida)</i>' : ''}${docMetaPartes(x).length ? `<br><small>${docMetaPartes(x).map(esc).join(' · ')}</small>` : ''}${x.prazo_data ? `<br><small>Prazo: ${data(x.prazo_data + 'T12:00:00')}</small>` : ''}</td>
         <td>${celulaAssinatura(x.e1_tipo, sig[`${x.id}:1`], x.e1_usuario)}</td>
         <td>${data(x.e2_em)}</td><td>${hora(x.e2_em)}</td><td>${celulaAssinatura(x.e2_tipo, sig[`${x.id}:2`], x.e2_usuario)}</td>
         <td>${data(x.e3_em)}</td><td>${hora(x.e3_em)}</td><td>${celulaAssinatura(x.e3_tipo, sig[`${x.id}:3`], x.e3_usuario, x.e3_setor)}</td></tr>`).join('');
@@ -876,6 +938,7 @@
     } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
   }
 
+  const linhasDocImpressao = (p) => DOC_CAMPOS.filter(([c]) => p[c]).map(([c, rot]) => `<tr><th>${esc(rot)}</th><td>${esc(p[c])}</td></tr>`).join('');
   const e3Setor = (p) => ((p.etapas || []).find((e) => e.etapa === 3) || {}).setor;
 
   // Folha de identificação: vai anexada ao documento físico; traz o QR Code grande e só os dados da solicitação
@@ -893,7 +956,7 @@
           <tr><th>Tipo</th><td>${p.tipo === 'judicial' ? 'Demanda judicial' : 'Correspondência'}</td></tr>
           <tr><th>Registrado em</th><td>${data(p.created_at)} às ${hora(p.created_at, true)}</td></tr>
           <tr><th>Registrado por</th><td>${esc(((p.etapas || []).find((e) => e.etapa === 1) || {}).usuario || '—')}</td></tr>
-          <tr><th>Descrição do documento</th><td>${esc(p.descricao)}</td></tr></tbody></table>
+          <tr><th>Descrição do documento</th><td>${esc(p.descricao)}</td></tr>${linhasDocImpressao(p)}</tbody></table>
         <ol class="p-folha-passos"><li>Abra a câmera do celular e aponte para o QR Code.</li><li>Toque no endereço que aparecer e entre no sistema.</li>
           <li>Confira o número, informe o seu PIN e assine para registrar o recebimento.</li></ol>
         <p class="p-meta">Se o QR Code não abrir, entre no sistema e procure o protocolo ${esc(p.numero)}. Esta folha não substitui a ficha de tramitação.</p>${rodapeImpressao()}`);
@@ -911,6 +974,9 @@
       const corr = (p.correcoes || []).length ? `<div class="p-sec">Correções de descrição (original preservada)</div>
         <table class="p-ficha-tab"><tbody>${p.correcoes.map((c) => `<tr><th>${data(c.corrigido_em)} ${hora(c.corrigido_em)}<br>${esc(c.usuario)}</th>
           <td><i>${esc(c.anterior)}</i> → ${esc(c.nova)}<br><small>Justificativa: ${esc(c.justificativa)}</small></td></tr>`).join('')}</tbody></table>` : '';
+      const corrDados = (p.correcoes_dados || []).length ? `<div class="p-sec">Correções dos dados do documento (valores anteriores preservados)</div>
+        <table class="p-ficha-tab"><tbody>${p.correcoes_dados.map((c) => `<tr><th>${data(c.corrigido_em)} ${hora(c.corrigido_em)}<br>${esc(c.usuario)}</th>
+          <td>${esc(DOC_ROTULO[c.campo] || c.campo)}: <i>${esc(c.anterior || '(vazio)')}</i> → ${esc(c.novo || '(vazio)')}<br><small>Justificativa: ${esc(c.justificativa)}</small></td></tr>`).join('')}</tbody></table>` : '';
       const selos = etapasCompletas(p).filter((e) => e.feito).map((e) => `<div class="p-selo">Etapa ${e.n}: ${esc(e.selo)}</div>`).join('');
       const agora = new Date().toISOString();
       imprimir('ficha', `${cabecalhoImpressao('FICHA DE TRAMITAÇÃO — HISTÓRICO COMPLETO')}
@@ -920,10 +986,10 @@
           <tr><th>Situação</th><td>${esc(STATUS[p.status])}${p.status !== 'concluido' ? ` — ${esc(p.status === 'pendente_adm' ? 'aguardando o ADM' : 'aguardando ' + (p.setor_destino_nome || 'o setor'))}` : ''}</td></tr>
           <tr><th>Tipo / prazo</th><td>${p.tipo === 'judicial' ? 'Demanda judicial' : 'Correspondência'}${p.urgente ? ' (URGENTE)' : ''} · Prazo: ${p.prazo_data ? data(p.prazo_data + 'T12:00:00') : 'sem prazo informado'}</td></tr>
           <tr><th>Setor de destino</th><td>${esc(p.setor_destino_nome || e3Setor(p) || '—')}</td></tr>
-          <tr><th>Descrição do documento</th><td>${esc(p.descricao)}</td></tr></tbody></table>
+          <tr><th>Descrição do documento</th><td>${esc(p.descricao)}</td></tr>${linhasDocImpressao(p)}</tbody></table>
         <div class="p-sec">Tramitação (3 etapas)</div>
         <table class="p-ficha-tab p-etapas"><thead><tr><th class="n">Etapa</th><th>Data</th><th>Hora</th><th>Responsável</th><th>Assinatura</th></tr></thead>
-          <tbody>${linhas}</tbody></table>${corr}
+          <tbody>${linhas}</tbody></table>${corr}${corrDados}
         <div class="p-sec">Selos de integridade (SHA-256)</div>${selos}
         <p class="p-meta">Registrado em ${data(p.created_at)} às ${hora(p.created_at, true)} (hora do servidor). Datas, horas e responsáveis são gerados pelo
           sistema e não podem ser editados. Emitido por ${esc(estado.perfil.nome)} em ${data(agora)} ${hora(agora)}.</p>${rodapeImpressao()}`);
@@ -1019,6 +1085,7 @@
 
   // ------------------------------------------------------------------ eventos
   function ligarEventos() {
+    ligarCamposDoc($('#form-novo')); ligarCamposDoc($('#form-correcao'));
     // login
     // freio de tentativas no próprio navegador (o Supabase também limita no servidor): 5 erros → espera de 60 s
     const freio = { erros: 0, ate: 0 };
@@ -1154,10 +1221,11 @@
       ev.preventDefault(); const form = ev.target;
       let ass; try { ass = assinaturaDe('novo'); } catch (e) { erroForm(form, e.message); return; }
       if (fotoObrigatoria() && !estado.fotoBlob) { erroForm(form, 'Demandas judiciais exigem a foto do envelope ou da capa.'); return; }
+      if (!conferirCamposDoc(form)) return;
       enviar(form, async () => {
         const caminho = estado.fotoBlob ? await enviarFoto(estado.fotoBlob) : null;
         return rpc('registrar_protocolo', { p_descricao: form.descricao.value, p_pin: form.pin.value, p_assinatura: ass.png, p_assinatura_modo: ass.modo,
-          p_tipo: form.tipo.value, p_foto_caminho: caminho });
+          p_tipo: form.tipo.value, p_foto_caminho: caminho, ...argsDoc(form) });
       }, async (r) => {
         clearTimeout(rascunhoTimer); limparRascunho(); $('#dlg-novo').close(); limparFoto();
         toast(`Protocolo ${r.numero} registrado — o ADM foi avisado.`); estado.pagina = 1; await recarregar();
@@ -1199,9 +1267,10 @@
 
     $('#form-correcao').addEventListener('submit', (ev) => {
       ev.preventDefault(); const form = ev.target;
-      enviar(form, () => rpc('corrigir_descricao', { p_protocolo_id: Number(form.dataset.id), p_nova: form.descricao_nova.value,
-        p_justificativa: form.justificativa.value, p_pin: form.pin.value }), async () => {
-        $('#dlg-correcao').close(); toast('Correção registrada. A descrição original foi preservada.');
+      if (!conferirCamposDoc(form)) return;
+      enviar(form, () => rpc('corrigir_dados_documento', { p_protocolo_id: Number(form.dataset.id), p_descricao: form.descricao_nova.value,
+        ...argsDoc(form, true), p_justificativa: form.justificativa.value, p_pin: form.pin.value }), async () => {
+        $('#dlg-correcao').close(); toast('Correção registrada. Os valores anteriores foram preservados no histórico.');
         await abrirDetalhe(form.dataset.id); await recarregar();
       });
     });

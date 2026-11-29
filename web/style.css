@@ -842,3 +842,26 @@ table td.d, table td.detalhes { overflow-wrap: anywhere; }
   .tabela-usr td.vazio { text-align: center; }
   #usr-busca { width: 100%; }
 }
+
+/* =====================================================================
+   DADOS DO DOCUMENTO (campos opcionais: remetente, nº do ofício, processo, rastreio)
+   Computador: 2 colunas. Celular: 1 coluna. Na lista: uma linha discreta sob a descrição.
+   ===================================================================== */
+.campos-doc { border: 1px solid var(--borda); border-radius: 8px; padding: .6rem .8rem .8rem; margin: 0; min-width: 0; }
+.campos-doc legend { font-size: .82rem; font-weight: 700; color: var(--suave); padding: 0 .3rem; }
+.campos-doc legend span { font-weight: 400; }
+.campos-doc-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem 1rem; }
+.campos-doc-grade label { min-width: 0; }
+.campos-doc-dica { margin-top: .6rem; }
+.campos-doc input[name=num_processo], .campos-doc input[name=rastreio] { font-variant-numeric: tabular-nums; }
+.campos-doc input[name=rastreio] { text-transform: uppercase; }
+.campos-doc input[name=rastreio]:placeholder-shown { text-transform: none; }
+.campo-erro { display: block; margin-top: .25rem; color: var(--erro); font-size: .78rem; font-weight: 600; }
+.campos-doc input[aria-invalid=true] { border-color: var(--erro); }
+@media (max-width: 560px) { .campos-doc-grade { grid-template-columns: 1fr; } }
+td.desc .doc-meta { display: block; margin-top: .2rem; font-size: .78rem; line-height: 1.35; color: var(--suave); }
+td.desc .doc-meta .rem, td.desc .doc-meta .ids { display: block; }
+td.desc .doc-meta .ids span { white-space: nowrap; }
+td.desc .doc-meta .ids span:not(:last-child)::after { content: " ·"; }
+.det-grade .dd-mono { font-variant-numeric: tabular-nums; }
+.hist-txt { white-space: pre-line; }
