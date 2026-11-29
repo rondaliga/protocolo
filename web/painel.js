@@ -253,9 +253,15 @@
     const painel = { sub: 'usuarios', usuarios: [], setores: [], delegacoes: [] };
     const SUBS = ['usuarios', 'relatorios', 'sistema', 'cadastros', 'backup'];
 
-    function abrirPainel() { trocarSub(painel.sub); }
+    // lembra a sub-aba do Painel (Usuários/Relatórios/Sistema/…) só nesta aba do navegador, pelo mesmo
+    // motivo da aba principal: atualizar a página não deve jogar o gestor de volta para "Usuários".
+    const chaveSub = () => `protocolo.painel.sub.${(LP.estado().sessao && LP.estado().sessao.uid) || ''}`;
+    const salvarSub = (n) => { try { sessionStorage.setItem(chaveSub(), n); } catch { /* sem armazenamento */ } };
+    const lerSubSalva = () => { try { const v = sessionStorage.getItem(chaveSub()); return SUBS.includes(v) ? v : null; } catch { return null; } };
+    function abrirPainel() { trocarSub(lerSubSalva() || painel.sub); }
     function trocarSub(n) {
       painel.sub = n;
+      salvarSub(n);
       $$('.subaba').forEach((b) => b.classList.toggle('ativa', b.dataset.sub === n));
       SUBS.forEach((s) => { $(`#sub-${s}`).hidden = s !== n; });
       if (n === 'usuarios') carregarUsuarios();

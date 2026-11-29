@@ -250,7 +250,8 @@ td.detalhes { font-size: .78rem; color: var(--suave); max-width: 380px; word-bre
 .sem.sem_prazo, .sem.concluido { background: var(--fundo); color: var(--suave); border: 1px solid var(--borda); }
 .tipo-jud { font-size: .68rem; font-weight: 700; padding: .05rem .4rem; border-radius: 4px; background: var(--acao); color: #fff; margin-right: .25rem; }
 .tipo-urg { font-size: .68rem; font-weight: 700; padding: .05rem .4rem; border-radius: 4px; background: var(--erro-forte); color: #fff; margin-right: .25rem; }
-.onde small { display: block; color: var(--suave); font-size: .76rem; margin-top: .15rem; }
+.onde { white-space: nowrap; }
+.onde small { display: block; color: var(--suave); font-size: .76rem; margin-top: .15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32ch; }
 .onde small.atraso { color: var(--erro); font-weight: 700; }
 tr.linha-vencida td:first-child { box-shadow: inset 4px 0 0 var(--erro); }
 tr.linha-sla td:first-child { box-shadow: inset 4px 0 0 var(--ambar); }

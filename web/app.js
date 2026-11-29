@@ -53,14 +53,15 @@
   const data = (iso) => (iso ? FD.format(new Date(iso)) : '');
   const hora = (iso, seg = false) => (iso ? (seg ? FHS : FH).format(new Date(iso)) : '');
 
-  // tempo decorrido legível ("há 3 h 20 min")
+  // tempo decorrido legível ("há 11h54") — compacto (não quebra linha nas listas) mas sem parecer
+  // um horário do relógio, que é o problema do formato "11:54" (poderia ser confundido com 11:54 da manhã/tarde)
   const ha = (iso) => {
     if (!iso) return '';
     const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
     if (m < 1) return 'agora mesmo';
     if (m < 60) return `há ${m} min`;
     const h = Math.floor(m / 60);
-    if (h < 48) return `há ${h} h${m % 60 ? ` ${m % 60} min` : ''}`;
+    if (h < 48) return `há ${h}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`;
     return `há ${Math.floor(h / 24)} dias`;
   };
   const SEM = { ok: 'No prazo', atencao: 'Atenção', critico: 'Vence em breve', vencido: 'VENCIDO', sem_prazo: 'Sem prazo', concluido: 'Concluído' };
@@ -72,8 +73,9 @@
   const ondeHtml = (x) => {
     if (x.status === 'concluido') return `${chip(x.status)}<small>Entregue a ${esc(x.e3_setor || '')}</small>`;
     if (x.devolvido) return `<span class="chip devolvido">Devolvido ao ADM</span><small>Devolvido por ${esc(x.devolvido_por || 'o setor')} · ${esc(ha(x.aguardando_desde))}</small>`;
-    const quem = x.status === 'pendente_adm' ? 'Aguardando o ADM' : `Aguardando ${esc(x.setor_destino_nome || 'o setor')}`;
-    return `${chip(x.status)}<small>${quem} · ${esc(ha(x.aguardando_desde))}</small>`;
+    // o rótulo do chip já diz "Aguardando ADM"; aqui só repetimos o setor quando ele é específico (evita duplicar o texto e estourar a coluna)
+    const quem = x.status === 'pendente_adm' ? '' : `Aguardando ${esc(x.setor_destino_nome || 'o setor')} · `;
+    return `${chip(x.status)}<small>${quem}${esc(ha(x.aguardando_desde))}</small>`;
   };
 
   const estado = { sessao: null, perfil: null, aba: 'protocolos', pagina: 1, porPagina: 25, total: 0,
@@ -360,15 +362,23 @@
     estado.ultimaAtividade = Date.now();
     mostrar('app');
     restaurarFiltros();
-    trocarAba('protocolos');
+    const abaSalva = ['protocolos', 'auditoria', 'painel'].includes(lerAbaSalva()) ? lerAbaSalva() : null;
+    const btnAbaSalva = abaSalva && $(`.aba[data-aba="${abaSalva}"]`);
+    trocarAba(btnAbaSalva && !btnAbaSalva.hidden ? abaSalva : 'protocolos');
     await recarregar();
     await verificarAlertas(false);
     if (avisosMod) avisosMod.sincronizar();
     if (perfil.deveTrocarSenha || perfil.deveTrocarPin) abrirConta(true); else await abrirPendenteQr();
   }
 
+  // lembra em qual aba o usuário estava (só nesta aba do navegador): atualizar a página não deve
+  // chutá-lo de volta para "Protocolos" se ele estava na Trilha de auditoria ou no Painel de controle
+  const chaveAba = () => `protocolo.aba.${estado.sessao ? estado.sessao.uid : ''}`;
+  const salvarAba = (n) => { try { sessionStorage.setItem(chaveAba(), n); } catch { /* sem armazenamento */ } };
+  const lerAbaSalva = () => { try { return sessionStorage.getItem(chaveAba()); } catch { return null; } };
   function trocarAba(n) {
     estado.aba = n;
+    salvarAba(n);
     $$('.aba').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === n));
     $('#painel-protocolos').hidden = n !== 'protocolos';
     $('#painel-auditoria').hidden = n !== 'auditoria';
