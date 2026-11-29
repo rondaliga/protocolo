@@ -675,7 +675,8 @@
     const im = $('#foto-previa'); im.hidden = true; im.removeAttribute('src'); $('#btn-foto-remover').hidden = true;
     ['#inp-foto', '#inp-foto-camera'].forEach((q) => { const i = $(q); if (i) i.value = ''; });
   }
-  // reduz a foto no navegador (máx. 1600 px, JPEG) — o banco aceita até 1,5 MB e só image/jpeg
+  // reduz a foto no navegador (máx. 1280 px, JPEG ~350 KB) para poupar o 1 GB do Storage gratuito
+  // (≈ 2.500 fotos/ano cabem por vários anos); o banco aceita até 1,5 MB e só image/jpeg
   async function prepararFoto(arquivo) {
     if (!arquivo.type.startsWith('image/')) throw new Error('Escolha um arquivo de imagem.');
     let origem, larg, alt, liberar = () => {};
@@ -688,13 +689,16 @@
         larg = origem.naturalWidth; alt = origem.naturalHeight;
       } finally { URL.revokeObjectURL(url); }
     }
-    const esc1 = Math.min(1, 1600 / Math.max(larg, alt));
+    const esc1 = Math.min(1, 1280 / Math.max(larg, alt));
     const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(larg * esc1)); c.height = Math.max(1, Math.round(alt * esc1));
     c.getContext('2d').drawImage(origem, 0, 0, c.width, c.height); liberar();
-    for (const q of [0.8, 0.65, 0.5, 0.35]) {
+    let menor = null;
+    for (const q of [0.72, 0.6, 0.5, 0.4]) {          // para na 1ª qualidade que fica abaixo de ~350 KB
       const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', q));
-      if (blob && blob.size <= 1500000) return blob;
+      if (blob && blob.size <= 350000) return blob;
+      if (blob && (!menor || blob.size < menor.size)) menor = blob;
     }
+    if (menor && menor.size <= 1500000) return menor;
     throw new Error('A foto ficou grande demais. Aproxime-se do documento e tente novamente.');
   }
   async function enviarFoto(blob) {
