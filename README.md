@@ -187,7 +187,8 @@ select public.admin_cadastrar_perfil('x@y.org','Fulano','super_setor','Superinte
 - **Feriados**: os nacionais de data fixa (2026–2027) vêm cadastrados; **cadastre os móveis e os locais**, senão contam como dia útil.
 - **Os e-mails nunca trazem a descrição do documento** (LGPD): só nº, tipo, prazo e link.
 - **Foto**: fica em bucket privado do Supabase (só quem pode ver o protocolo vê a foto; não há link público), é reduzida
-  no navegador (≤ 1600 px, JPEG ≤ 1,5 MB) e é imutável. O plano gratuito do Supabase tem 1 GB de armazenamento (≈ milhares de fotos).
+  no navegador (≤ 1280 px, JPEG de ~350 KB) e é imutável. O plano gratuito do Supabase tem 1 GB de armazenamento: a ~10 fotos por dia
+  (≈ 2.500 por ano, ~0,5–0,9 GB/ano no pior caso; costuma ser bem menos), confira o uso em *Supabase → Storage* uma vez por semestre.
   Oriente a Portaria a fotografar **só a capa/envelope**, não o conteúdo.
 - O prazo padrão é uma **estimativa** para não ficar sem controle; o prazo legal real é o do documento — o ADM deve ajustá-lo.
 - Se alguém trocar de setor ou sair, ajuste o perfil (`admin_cadastrar_perfil` / `admin_desativar_perfil`) para que os avisos cheguem à pessoa certa.
@@ -375,23 +376,54 @@ fórmula) e **Imprimir/PDF**. Exportações e impressões também ficam registra
 
 ## 4F. Versão 6 — backup agendado, verificação em duas etapas, aviso de logout e rascunho
 
-### Backup agendado e cifrado (`.github/workflows/backup.yml`)
-Todo domingo às 03:00 (Fortaleza) — ou quando você clicar em *Actions → Backup semanal do banco → Run workflow* — o GitHub gera um `pg_dump` do schema `public` (protocolos, etapas, trilha, parâmetros, perfis, setores, logotipo), **cifra com AES-256** e guarda como artefato por 90 dias. O script confere que o dump é legível e que as tabelas principais estão dentro, e testa a decifragem antes de terminar.
+### Backup diário cifrado (`.github/workflows/backup.yml`)
+Todo dia às 03:17 (Fortaleza) — ou em *Actions → Backup diário (banco e fotos) → Run workflow* — o GitHub:
 
-Para ligar (uma vez), em *Settings → Secrets and variables → Actions → Secrets*:
-| Segredo | O que é |
-|---|---|
-| `SUPABASE_DB_URL` | String de conexão do banco (Supabase → Connect → *Session pooler*, formato `postgresql://postgres.xxxx:SENHA@aws-0-….pooler.supabase.com:5432/postgres`). Use o pooler: a conexão direta costuma ser só IPv6, que o GitHub não alcança. |
-| `BACKUP_PASSPHRASE` | Frase longa (16+ caracteres) para cifrar. **Guarde-a fora do GitHub**: sem ela o backup não abre. |
+1. **Mantém o Supabase ativo**: faz uma consulta leve ao projeto. O plano gratuito pausa projetos sem uso por cerca de
+   uma semana (ex.: recesso de fim de ano); com a consulta diária isso não acontece.
+2. **Mantém as rotinas agendadas ligadas**: em repositório público o GitHub desliga as rotinas após 60 dias sem commits;
+   o fluxo as reativa a cada execução (a de avisos por e-mail e a própria rotina de backup).
+3. **Backup do banco**: `pg_dump` do schema `public` (protocolos, etapas, assinaturas, trilha, parâmetros, perfis,
+   setores, logotipo), **cifrado com AES-256**. O script confere que o arquivo é legível, que as tabelas principais estão
+   dentro e testa a decifragem antes de terminar.
+4. **Backup das fotos** (bucket `protocolo-fotos`): as fotos enviadas no mês, num arquivo cifrado com um manifesto
+   SHA-256 (nos 3 primeiros dias do mês, refaz também o mês anterior, para fechá-lo).
+5. Guarda tudo como **artefato** do GitHub por 30 dias (variável `BACKUP_RETENCAO_DIAS`, até 90).
+6. Em **repositório privado**, guarda ainda uma **cópia permanente por mês** em *Releases* (`backup-AAAA-MM`: o último
+   backup do banco daquele mês e as fotos do mês). Em repositório público isso fica desligado, porque as Releases são
+   visíveis a todos; force com a variável `BACKUP_RELEASES` = `true`/`false`.
 
-Variáveis opcionais: `BACKUP_PG_VERSION` (padrão 17; use a versão do seu projeto Supabase) e `BACKUP_RETENCAO_DIAS` (padrão 90). Sem os segredos o fluxo só avisa e não falha.
+**Recomendado (gratuito):** o GitHub Pages gratuito exige o repositório do site público, mas os backups contêm dados
+pessoais (LGPD), mesmo cifrados. Crie um **segundo repositório, privado** (ex.: `protocolo-backup`), copie para ele
+`.github/workflows/backup.yml`, `scripts/backup_pg.sh` e `scripts/backup_fotos.py` e cadastre lá os segredos abaixo.
+No repositório público, **deixe a rotina ligada, mas sem os segredos** `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` e
+`SUPABASE_SERVICE_KEY`: ali ela não copia dados, só mantém o Supabase ativo e as rotinas agendadas ligadas (avisará
+"Backup NÃO executado", o que é esperado). Repositórios privados têm 2.000 minutos de Actions grátis por mês; esta rotina usa cerca de 2 por dia.
 
-**Restaurar** (num banco novo com o `instalacao_completa.sql` já aplicado, ou vazio):
+Para ligar (uma vez), em *Settings → Secrets and variables → Actions*:
+| Onde | Nome | O que é |
+|---|---|---|
+| Secret | `SUPABASE_DB_URL` | String de conexão do banco (Supabase → Connect → *Session pooler*, formato `postgresql://postgres.xxxx:SENHA@aws-0-….pooler.supabase.com:5432/postgres`). Use o pooler: a conexão direta costuma ser só IPv6, que o GitHub não alcança. |
+| Secret | `BACKUP_PASSPHRASE` | Frase longa (16+ caracteres) para cifrar. **Guarde-a fora do GitHub** (ex.: cofre de senhas e cópia impressa com o gestor): sem ela o backup não abre. |
+| Secret | `SUPABASE_SERVICE_KEY` | Chave **service_role / secret** (Project Settings → API Keys), usada **só** para ler as fotos. Nunca coloque essa chave no site nem em `Variables`. Sem ela o banco é copiado e as fotos não. |
+| Variable | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | As mesmas do site (já cadastradas no repositório do site; cadastre também no repositório privado). |
+
+Variáveis opcionais: `BACKUP_PG_VERSION` (padrão 17; use a versão do seu projeto Supabase, em *Project Settings → Infrastructure*),
+`BACKUP_RETENCAO_DIAS` (padrão 30) e `BACKUP_RELEASES`. Sem os segredos o fluxo só mantém o projeto ativo e avisa, sem falhar.
+**Confira de vez em quando** (ex.: todo mês) se a última execução em *Actions* ficou verde.
+
+**Restaurar o banco** (num projeto novo com o `instalacao_completa.sql` já aplicado, ou vazio):
 ```bash
-gpg --output backup.dump --decrypt protocolo-AAAAMMDD-HHMM.dump.gpg
+gpg --output backup.dump --decrypt banco-AAAA-MM.dump.gpg
 pg_restore --no-owner --clean --if-exists --dbname "$SUPABASE_DB_URL" backup.dump
 ```
-**O que o backup NÃO cobre:** as **fotos** (ficam no Storage, fora do `pg_dump`) e as **contas de login** (schema `auth`, com as senhas). Para as contas, recadastre os usuários pelo painel; para as fotos, use o backup do próprio Supabase ou copie o bucket `protocolo-fotos`. O repositório deve ser **privado**: mesmo cifrado, o arquivo contém dados pessoais (LGPD).
+**Restaurar as fotos** (um arquivo por mês; não sobrescreve fotos que já existam no bucket):
+```bash
+mkdir fotos && gpg --decrypt fotos-AAAA-MM.tar.gpg | tar -C fotos -xf -
+SUPABASE_URL=https://xxxx.supabase.co SUPABASE_SERVICE_KEY=... python3 scripts/backup_fotos.py restaurar fotos
+```
+**O que o backup NÃO cobre:** as **contas de login** (schema `auth`, com as senhas). Recadastre os usuários pelo painel
+depois de uma restauração.
 O botão "Baixar backup (JSON)" do painel continua útil para uma cópia imediata.
 
 ### Verificação em duas etapas (TOTP) — recomendada ao gestor
@@ -429,7 +461,7 @@ O botão "Baixar backup (JSON)" do painel continua útil para uma cópia imediat
 - **Auditoria**: a cadeia detecta adulteração parcial; quem tem acesso de administrador ao banco poderia refazê-la.
   Restrinja o acesso ao painel Supabase e exporte periodicamente o último hash/auditoria.
 - **Plano gratuito do Supabase**: costuma pausar projetos inativos e não incluir backups automáticos — confira a política
-  vigente em supabase.com/pricing. Faça `pg_dump`/exportação periódica e acesse o sistema com frequência.
+  vigente em supabase.com/pricing. O **backup diário** (seção 4F) cobre as duas coisas: mantém o projeto ativo e copia banco e fotos.
 - **MFA**: o Supabase oferece TOTP gratuito, mas esta versão não tem tela de cadastro de MFA (próximo passo recomendado).
 - IP de acesso **não** é gravado (minimização); falhas de login ficam nos logs do próprio Supabase Auth.
 - A regra de CPF é heurística de minimização; valide o processo com o encarregado de dados (DPO).
