@@ -26,6 +26,8 @@ psql -v ON_ERROR_STOP=1 -q -d "$DB" -f 17_campos_estruturados.sql >/dev/null
 psql -v ON_ERROR_STOP=1 -q -d "$DB" -f 18_avisos_chaves_no_banco.sql >/dev/null
 psql -v ON_ERROR_STOP=1 -q -d "$DB" -f 19_delegacao_adm.sql >/dev/null
 psql -v ON_ERROR_STOP=1 -q -d "$DB" -f 20_emails_formais.sql >/dev/null
+psql -v ON_ERROR_STOP=1 -q -d "$DB" -f 21_tipos_documento.sql >/dev/null
+psql -v ON_ERROR_STOP=1 -q -d "$DB" -f 22_espaco_avisos_entrega_adm.sql >/dev/null 2>&1
 psql -v ON_ERROR_STOP=1 -q -d "$DB" >/dev/null <<'SQL'
 insert into auth.users (email) values ('portaria@teste.local'),('adm@teste.local'),('juridico@teste.local'),('farmacia@teste.local'),('gestor@teste.local');
 select public.admin_cadastrar_perfil('portaria@teste.local','Maria (Portaria)','portaria',null,'1111');

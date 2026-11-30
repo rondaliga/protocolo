@@ -869,3 +869,14 @@ td.desc .doc-meta .ids span:not(:last-child)::after { content: " ·"; }
 /* Janela "Delegar recebimento": espaço entre os campos (computador e celular) */
 #form-delegar, #form-deleg-revogar { display: grid; gap: .8rem; }
 #form-delegar .modal-acoes { margin-top: .2rem; }
+
+/* Uso do espaço gratuito (Painel → Sistema) */
+#espaco-saida { display: grid; gap: 1rem; }
+.espaco-cab { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; font-size: .9rem; margin-bottom: .35rem; }
+.espaco-cab span { color: var(--suave); font-variant-numeric: tabular-nums; }
+.espaco-barra { display: block; width: 100%; height: 12px; border-radius: 6px; overflow: hidden; }
+.espaco-fundo { fill: var(--fundo); stroke: none; }
+.espaco-uso.bom { fill: var(--ok); } .espaco-uso.atencao { fill: var(--ambar); } .espaco-uso.ruim { fill: var(--erro); }
+.espaco-item small { display: block; margin-top: .35rem; }
+/* Tipos de documento: no celular a tabela vira cartões (mesmas regras da lista de usuários) */
+#tbody-tipos td.num { text-align: left; }

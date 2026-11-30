@@ -337,6 +337,11 @@
         <div id="sistema-kpis"></div>
         <p class="dica" id="sistema-aviso"></p>
         <div class="barra"><button type="button" class="btn sec" id="btn-email-teste" data-ico="email">Enviar e-mail de teste</button><span class="dica" id="email-teste-msg" role="status"></span></div>
+        <section class="cartao-cfg larga" id="cartao-espaco" aria-labelledby="espaco-t">
+          <h3 data-ico="nuvem" id="espaco-t">Uso do espaço gratuito</h3>
+          <p class="dica">Limites do plano gratuito do Supabase. A partir de 80% aparece um aviso em "Verificar instalação".</p>
+          <div id="espaco-saida" aria-live="polite"><p class="dica">Carregando…</p></div>
+        </section>
         <section class="cartao-cfg larga" id="cartao-diag" aria-labelledby="diag-t">
           <h3 data-ico="verificar" id="diag-t">Verificar instalação</h3>
           <p class="dica">Confere banco de dados, segurança, usuários e avisos. Não altera nada.</p>
@@ -346,8 +351,9 @@
         <section class="cartao-cfg larga" id="cartao-push" aria-labelledby="push-t">
           <h3 data-ico="sino" id="push-t">Avisos no celular (gratuito)</h3>
           <p class="dica" id="push-estado"></p>
-          <p class="dica">O envio usa uma função gratuita do Supabase. Gere as chaves abaixo e siga o <strong>GUIA_AVISOS_NO_CELULAR.md</strong>. A chave privada aparece só aqui: copie e guarde antes de sair da tela.</p>
-          <div class="barra"><button type="button" class="btn sec" id="btn-chaves-push" data-ico="chave">Gerar chaves</button></div>
+          <p class="dica">O envio usa uma função gratuita do Supabase, que gera e guarda as próprias chaves no banco. Para ativar ou trocar,
+            siga o <strong>GUIA_AVISOS_NO_CELULAR.md</strong> (um comando no SQL Editor). Cada pessoa ativa em Minha conta → Avisos neste aparelho.</p>
+          <div class="barra" hidden><button type="button" class="btn sec" id="btn-chaves-push" data-ico="chave">Gerar chaves</button></div>
           <div id="push-chaves" hidden>
             <label>Chave pública (VAPID_PUBLIC) <input type="text" id="push-pub" readonly></label>
             <label>Chave privada (VAPID_PRIVATE) <input type="text" id="push-priv" readonly></label>
@@ -357,6 +363,18 @@
         </section>
       </div>
       <div id="sub-cadastros" class="sub" hidden>
+        <section class="sis-sec" id="sis-tipos" aria-labelledby="sis-tipos-t">
+          <h2 data-ico="livro" id="sis-tipos-t" tabindex="-1">Tipos de documento</h2>
+          <p class="dica">O tipo escolhido pela Portaria define o prazo padrão, se o documento é sempre urgente e se a foto do envelope é obrigatória.
+            Tipos em uso não são apagados: desative os que não forem mais usados.</p>
+          <div class="barra"><button data-ico="mais" class="btn primario" type="button" id="tipo-novo">Novo tipo</button></div>
+          <div class="tabela-wrap">
+            <table class="tabela-usr">
+              <thead><tr><th>Tipo</th><th>Prazo padrão</th><th>Urgente</th><th>Foto obrigatória</th><th class="num">Protocolos</th><th>Situação</th><th>Ações</th></tr></thead>
+              <tbody id="tbody-tipos"></tbody>
+            </table>
+          </div>
+        </section>
         <section class="sis-sec" id="sis-setores" aria-labelledby="sis-setores-t">
           <h2 data-ico="predio" id="sis-setores-t" tabindex="-1">Setores</h2>
         <div class="barra"><button data-ico="mais" class="btn primario" type="button" id="set-novo">Novo setor</button></div>
@@ -442,7 +460,7 @@
       <label>Tipo de documento
         <select name="tipo" required>
           <option value="correspondencia">Correspondência</option>
-          <option value="judicial">Demanda judicial</option>
+          <option value="judicial">Demanda judicial</option><!-- substituídas pelos tipos cadastrados (migração 21) -->
         </select>
       </label>
     </div>
@@ -586,6 +604,9 @@
     <h2 data-ico="ok" id="conf-titulo"></h2>
     <div class="resumo-doc"><strong id="conf-numero"></strong><span id="conf-desc"></span></div>
     <p class="dica" id="conf-setor-info" hidden></p>
+    <label class="chk neutro" id="lbl-para-mim" hidden><input type="checkbox" name="para_mim">
+      <span class="chk-txt">O documento é destinado a mim
+        <small>Recebo como ADM e concluo a entrega a mim mesmo, num ato só. Fica registrado na trilha.</small></span></label>
     <label id="lbl-destino" hidden>Setor de destino (para onde o documento vai agora)
       <select name="destino" id="sel-destino"></select>
     </label>
@@ -922,6 +943,28 @@
       </div>
     </form>
   </div>
+</dialog>
+
+<!-- ============ MODAL: TIPO DE DOCUMENTO (gestor) ============ -->
+<dialog id="dlg-tipo" aria-labelledby="tipo-titulo">
+  <form id="form-tipo" class="modal-corpo" autocomplete="off">
+    <h2 data-ico="livro" id="tipo-titulo">Novo tipo de documento</h2>
+    <label>Nome <input name="nome" maxlength="60" required placeholder="Ex.: Ofício, Intimação, Nota fiscal"></label>
+    <div class="linha2">
+      <label>Prazo padrão (0 = sem prazo) <span class="un-in"><input type="number" name="prazo" min="0" max="365" step="1" required><i>dias úteis</i></span></label>
+      <label>Ordem na lista <input type="number" name="ordem" min="0" max="9999" step="1" required></label>
+    </div>
+    <label class="chk neutro"><input type="checkbox" name="urgente"> <span class="chk-txt">Sempre URGENTE
+      <small>O ADM é avisado com o selo de urgente.</small></span></label>
+    <label class="chk neutro"><input type="checkbox" name="foto"> <span class="chk-txt">Exigir a foto do envelope ou da capa</span></label>
+    <label class="chk neutro"><input type="checkbox" name="ativo"> <span class="chk-txt">Ativo
+      <small>Tipos inativos não aparecem para a Portaria; os protocolos antigos não mudam.</small></span></label>
+    <p class="erro" role="alert" hidden></p>
+    <div class="modal-acoes">
+      <button type="button" class="btn sec" data-fechar data-ico="fechar">Cancelar</button>
+      <button type="submit" class="btn primario" data-ico="ok">Salvar</button>
+    </div>
+  </form>
 </dialog>
 
 <!-- ============ MODAL: AVISOS NO APARELHO ============ -->

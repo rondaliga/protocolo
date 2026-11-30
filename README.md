@@ -424,6 +424,20 @@ A função `enviar-push` guarda e gera as próprias chaves no banco; ativar é u
 - Os e-mails continuam **sem a descrição e sem os dados do documento** (LGPD), e o texto com as credenciais de boas-vindas
   continua sendo apagado do banco assim que o e-mail sai.
 
+## 4T. Tipos de documento, uso do espaço, avisos automáticos e entrega ao próprio ADM (migrações 21 e 22)
+
+- **Tipos de documento** (Painel → Setores e feriados → Tipos de documento): o gestor cadastra tipos como Ofício, Intimação,
+  Nota fiscal ou Exames, cada um com prazo padrão (dias úteis), se é sempre urgente e se exige a foto. Tipos não são apagados,
+  só desativados. O relatório gerencial ganhou a tabela **Por tipo de documento**. Os prazos de "Demanda judicial" e
+  "Correspondência" saíram de *Prazos e regras* e passaram para essa tela.
+- **Uso do espaço gratuito** (Painel → Sistema): barras com o uso do banco (500 MB) e das fotos (1 GB), crescimento dos últimos
+  30 dias e estimativa de quanto tempo sobra. "Verificar instalação" avisa a partir de 80%.
+- **Avisos automáticos pelo próprio Supabase** (pg_cron, a cada 30 min, dias úteis, 8h–18h de Fortaleza): prazo próximo e vencido,
+  **fim de delegação** (titular e substituto, no último dia útil antes do fim) e **setor ativo sem ninguém para receber** ou
+  falta de ADM (gestores, uma vez por semana). O agendamento antigo pelo GitHub Actions foi desligado (fica só manual).
+- **Entrega ao próprio ADM:** na confirmação do ADM, a opção **"O documento é destinado a mim"** recebe e conclui a entrega a ele mesmo
+  num ato só, com o PIN dele. O setor final aparece como "Próprio ADM" e a trilha registra `ENTREGA_AO_PROPRIO_ADM`.
+
 ## 4F. Versão 6 — backup agendado, verificação em duas etapas, aviso de logout e rascunho
 
 ### Backup diário cifrado (`.github/workflows/backup.yml`)
