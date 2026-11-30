@@ -1,11 +1,8 @@
 name: Avisos por e-mail (prazos e tempos máximos)
 
+# Desde a migração 22 os avisos rodam no próprio Supabase (pg_cron, a cada 30 min em dias úteis) e saem na hora
+# pelo Brevo. Este fluxo fica só como RESERVA manual (envio por SMTP), sem agendamento.
 on:
-  schedule:
-    # A cada 15 min, de seg a sex, das 08h às 18h (horário de Fortaleza = UTC-3).
-    # O GitHub pode atrasar execuções agendadas em horários de pico e desativa o agendamento
-    # após 60 dias sem atividade no repositório (basta fazer qualquer commit ou rodar manualmente).
-    - cron: "*/15 11-21 * * 1-5"
   workflow_dispatch:
 
 permissions:

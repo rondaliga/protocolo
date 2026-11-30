@@ -69,7 +69,7 @@
       const add = (x) => { if (x) L.push(x); };
       switch (acao) {
         case 'PROTOCOLO_CRIADO':
-          add(`${d.tipo === 'judicial' ? 'Demanda judicial' : 'Correspondência'}${d.urgente ? ' URGENTE' : ''}`);
+          add(`${LP.tipoNome ? LP.tipoNome(d.tipo) : d.tipo}${d.urgente ? ' URGENTE' : ''}`);
           add(`Descrição: ${aspas(d.descricao || '')}`);
           add(`Prazo: ${dia(d.prazo)}`); add(d.foto ? 'Com foto' : 'Sem foto'); add(ASSIN[d.assinatura]);
           break;
@@ -103,7 +103,7 @@
         case 'MFA_REDEFINIDO': add(`${d.nome || d.email || ''}${d.fatores != null ? ` (${d.fatores} cadastro${d.fatores === 1 ? '' : 's'} removido${d.fatores === 1 ? '' : 's'})` : ''}`); break;
         case 'BACKUP_EXPORTADO': add(`${d.protocolos ?? 0} protocolos, ${d.eventos ?? 0} eventos`); break;
         case 'PROTOCOLO_EXCLUIDO':
-          add(`Protocolo ${d.numero || ''}`); add(`${d.tipo === 'judicial' ? 'Demanda judicial' : 'Correspondência'}, ${pl(d.etapas_registradas ?? 0, 'etapa', 'etapas')}${d.fotos ? ', com foto' : ''}`);
+          add(`Protocolo ${d.numero || ''}`); add(`${LP.tipoNome ? LP.tipoNome(d.tipo) : d.tipo}, ${pl(d.etapas_registradas ?? 0, 'etapa', 'etapas')}${d.fotos ? ', com foto' : ''}`);
           if (d.trilha_removida) add(`${pl(d.trilha_removida, 'evento removido', 'eventos removidos')} da trilha`); add(`Justificativa: ${d.justificativa}`); break;
         case 'TRILHA_EXCLUIDA':
           add(`${pl(d.removidos, 'evento removido', 'eventos removidos')} (${d.modo === 'tudo' ? 'toda a trilha' : `período de ${dia(d.de)} a ${dia(d.ate)}`})`); add(`Justificativa: ${d.justificativa}`); break;
@@ -267,7 +267,7 @@
       if (n === 'usuarios') carregarUsuarios();
       else if (n === 'relatorios') iniciarRelatorio();
       else if (n === 'sistema') { carregarParametros(); carregarSistema(); }
-      else if (n === 'cadastros') { carregarSetores(); carregarFeriados(); carregarDelegacoes(); }
+      else if (n === 'cadastros') { carregarTipos(); carregarSetores(); carregarFeriados(); carregarDelegacoes(); }
       else carregarBackup();
     }
     const falha = (e) => toast(e.message, true);
@@ -422,6 +422,29 @@
     }
 
     // ---------- setores
+    // ---------- tipos de documento (migração 21)
+    async function carregarTipos() {
+      try { painel.tipos = await rpc('painel_listar_tipos'); renderTipos(); }
+      catch (e) { $('#tbody-tipos').innerHTML = '<tr><td colspan="7" class="vazio">Atualize o banco (migração 21) para cadastrar tipos.</td></tr>'; }
+    }
+    function renderTipos() {
+      const sim = (v) => (v ? '<span class="sit ok">Sim</span>' : '<span class="dica">Não</span>');
+      $('#tbody-tipos').innerHTML = (painel.tipos || []).map((t) => `<tr class="${t.ativo ? '' : 'inativo'}">
+        <td data-rot="Tipo"><strong>${esc(t.nome)}</strong></td>
+        <td data-rot="Prazo padrão">${t.prazo_dias ? `${t.prazo_dias} ${t.prazo_dias === 1 ? 'dia útil' : 'dias úteis'}` : 'Sem prazo'}</td>
+        <td data-rot="Urgente">${sim(t.urgente)}</td><td data-rot="Foto obrigatória">${sim(t.foto_obrigatoria)}</td>
+        <td data-rot="Protocolos" class="num">${esc(t.protocolos)}</td>
+        <td>${t.ativo ? '<span class="sit ok">Ativo</span>' : '<span class="sit off">Inativo</span>'}</td>
+        <td class="acoes"><button type="button" class="btn mini sec" data-tcod="${esc(t.codigo)}" data-ico="editar">Editar</button></td></tr>`).join('')
+        || '<tr><td colspan="7" class="vazio">Nenhum tipo cadastrado.</td></tr>';
+    }
+    function abrirTipo(t) {
+      const f = $('#form-tipo'); f.reset(); erroForm(f, ''); f.dataset.codigo = t ? t.codigo : '';
+      $('#tipo-titulo').textContent = t ? `Editar tipo: ${t.nome}` : 'Novo tipo de documento';
+      f.nome.value = t ? t.nome : ''; f.prazo.value = t ? t.prazo_dias : 0; f.ordem.value = t ? t.ordem : 100;
+      f.urgente.checked = !!(t && t.urgente); f.foto.checked = !!(t && t.foto_obrigatoria); f.ativo.checked = t ? t.ativo : true;
+      $('#dlg-tipo').showModal(); f.nome.focus();
+    }
     async function carregarSetores() {
       try { painel.setores = await rpc('painel_listar_setores'); renderSetores(); } catch (e) { falha(e); }
     }
@@ -469,11 +492,10 @@
               <label>Início <input type="time" name="expediente_inicio" required></label>
               <label>Fim <input type="time" name="expediente_fim" required></label>
             </div><p class="param-aviso" id="p-exped" hidden></p></section>
-          <section class="cartao-cfg"><h3 data-ico="cronometro">Prazos padrão</h3>
-            <p class="dica">Em dias úteis. Para correspondências, 0 = sem prazo.</p>
+          <section class="cartao-cfg"><h3 data-ico="cronometro">Prazos</h3>
+            <p class="dica">O prazo padrão, a urgência e a foto obrigatória de cada tipo de documento ficam em
+              <strong>Setores e feriados → Tipos de documento</strong>.</p>
             <div class="param-linhas">
-              <label>Demandas judiciais <span class="un-in"><input type="number" name="prazo_judicial_dias" min="0" max="365" step="1" required><i>dias</i></span></label>
-              <label>Correspondências <span class="un-in"><input type="number" name="prazo_correspondencia_dias" min="0" max="365" step="1" required><i>dias</i></span></label>
               <label>Avisar com antecedência de <span class="un-in"><input type="number" name="alerta_prazo_dias" min="0" max="365" step="1" required><i>dias</i></span></label>
             </div></section>
           <section class="cartao-cfg"><h3 data-ico="cadeado">Segurança da sessão</h3>
@@ -481,7 +503,6 @@
             <div class="param-linhas"><label>Encerrar após ${campoDur('sessao_inatividade_min', 1440)}</label></div></section>
           <section class="cartao-cfg larga"><h3 data-ico="escudo">Regras gerais</h3>
             <div class="param-linhas">
-              <label class="chk neutro"><input type="checkbox" name="foto_obrigatoria_judicial"> <span class="chk-txt">Exigir foto do envelope nas demandas judiciais</span></label>
               <label class="chk neutro"><input type="checkbox" name="gestor_ignora_segregacao"> <span class="chk-txt">Permitir que o gestor assine mais de uma etapa do mesmo protocolo</span></label>
               <label class="chk neutro"><input type="checkbox" name="mfa_gestor_obrigatorio"> <span class="chk-txt">Exigir verificação em duas etapas (aplicativo autenticador) de todo gestor
                 <small class="dica">Ao ligar, cada gestor será obrigado a cadastrar o aplicativo no próximo acesso. Sem o código, o servidor recusa o acesso.</small></span></label>
@@ -580,6 +601,7 @@
     async function carregarSistema() {
       try {
         logoEst.novo = null; $('#logo-salvar').disabled = true; $('#logo-pin').value = ''; mostrarLogoPrevia(LP.estado().logoSrc);
+        carregarEspaco();
         const r = await rpc('painel_resumo');
         const k = (rot, v, sub, ico, cls = '') => `<div class="kpi estatico${cls ? ` ${cls}` : ''}"><span class="kpi-ico" data-ico="${ico}"></span><span class="kpi-rot">${esc(rot)}</span><strong>${esc(v)}</strong><small>${esc(sub) || '&nbsp;'}</small></div>`;
         const grupo = (tit, ico, miolo) => `<div class="kpis-grupo"><h4 class="kpis-grupo-tit" data-ico="${ico}">${esc(tit)}</h4><div class="kpis">${miolo}</div></div>`;
@@ -658,7 +680,8 @@
       $('#rel-saida').innerHTML = `
         <p class="dica">Período: <strong>${esc(data(r.periodo.inicio + 'T12:00:00'))}</strong> a <strong>${esc(data(r.periodo.fim + 'T12:00:00'))}</strong> · tempos em horas corridas.</p>
         <div class="kpis-rel">
-          ${k('Registrados', T.registrados, `${pl(T.judiciais, 'judicial', 'judiciais')} · ${pl(T.correspondencias, 'correspondência', 'correspondências')}`)}
+          ${k('Registrados', T.registrados, r.por_tipo ? r.por_tipo.filter((t) => t.registrados).slice(0, 2).map((t) => `${t.registrados} ${t.nome.toLowerCase()}`).join(' · ')
+            : `${pl(T.judiciais, 'judicial', 'judiciais')} · ${pl(T.correspondencias, 'correspondência', 'correspondências')}`)}
           ${k('Concluídos', conc, pct(conc, T.registrados) + ' do período')}
           ${k('Em andamento', T.em_andamento, `${T.aguardando_adm} no ADM · ${T.aguardando_setor} no setor`)}
           ${k('Prazo vencido', T.vencidos, 'ainda sem conclusão')}
@@ -673,6 +696,11 @@
         </div>
         <h3>Registros por dia</h3>
         ${graficoDias(r.por_dia)}
+        ${r.por_tipo ? `<h3>Por tipo de documento</h3>
+        <div class="tabela-rolagem"><table class="tab-rel"><thead><tr><th>Tipo</th><th class="num">Registrados</th><th class="num">Concluídos</th><th class="num">Em andamento</th></tr></thead><tbody>
+          ${r.por_tipo.filter((t) => t.registrados).map((t) => `<tr><td>${esc(t.nome)}</td><td class="num">${t.registrados}</td><td class="num">${t.concluidos}</td><td class="num">${t.em_andamento}</td></tr>`).join('')
+            || '<tr><td colspan="4">Nenhum protocolo registrado neste período.</td></tr>'}
+        </tbody></table></div>` : ''}
         <h3>Por setor de destino</h3>
         <div class="tabela-rolagem"><table class="tab-rel"><thead><tr><th>Setor</th><th>Volume</th><th class="num">Total</th><th class="num">Concluídos</th><th class="num">Aguardando</th><th class="num">Vencidos</th><th class="num">ADM → setor (média)</th></tr></thead><tbody>
           ${r.por_setor.length ? r.por_setor.map((s) => `<tr><td>${esc(s.setor)}</td><td><svg class="g-h" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="g-barra" x="0" y="0" width="${Math.max(2, Math.round((s.total / maxSetor) * 100))}" height="8"/></svg></td>
@@ -687,7 +715,7 @@
         </tbody></table></div>
         <h3>Maiores atrasos (até 10)</h3>
         <div class="tabela-rolagem"><table class="tab-rel"><thead><tr><th>Protocolo</th><th>Está com</th><th>Tipo</th><th class="num">Dias de atraso</th></tr></thead><tbody>
-          ${r.atrasados.length ? r.atrasados.map((a) => `<tr><td><button type="button" class="link" data-prot-rel="${esc(a.numero)}">${esc(a.numero)}</button>${a.urgente ? ' <span class="tag">urgente</span>' : ''}</td><td>${esc(a.setor)}</td><td>${a.tipo === 'judicial' ? 'Judicial' : 'Correspondência'}</td><td class="num alerta">${a.dias_atraso}</td></tr>`).join('')
+          ${r.atrasados.length ? r.atrasados.map((a) => `<tr><td><button type="button" class="link" data-prot-rel="${esc(a.numero)}">${esc(a.numero)}</button>${a.urgente ? ' <span class="tag">urgente</span>' : ''}</td><td>${esc(a.setor)}</td><td>${esc(LP.tipoNome ? LP.tipoNome(a.tipo) : a.tipo)}</td><td class="num alerta">${a.dias_atraso}</td></tr>`).join('')
             : '<tr><td colspan="4">Nenhum protocolo com prazo vencido.</td></tr>'}
         </tbody></table></div>`;
       $('#rel-acoes').hidden = false;
@@ -697,6 +725,7 @@
       const btn = f.querySelector('[type=submit]'); btn.disabled = true;
       try {
         const r = await rpc('painel_relatorio', { p_inicio: f.inicio.value || null, p_fim: f.fim.value || null });
+        try { r.por_tipo = await rpc('painel_relatorio_tipos', { p_inicio: r.periodo.inicio, p_fim: r.periodo.fim }); } catch { r.por_tipo = null; }
         rel.dados = r; renderRelatorio(r);
       } catch (e) { er.textContent = e.message; er.hidden = false; } finally { btn.disabled = false; }
     }
@@ -707,8 +736,9 @@
         ['Prazo vencido (sem conclusão)', T.vencidos], ['Concluídos no prazo', T.concluidos_no_prazo], ['Concluídos fora do prazo', T.concluidos_fora_do_prazo], ['Urgentes', T.urgentes],
         ['Judiciais', T.judiciais], ['Correspondências', T.correspondencias], ['Reencaminhamentos', r.movimentacoes.reencaminhados], ['Devoluções', r.movimentacoes.devolvidos]].forEach(([i, v]) => add('Totais', i, v));
       [['Portaria → ADM', tp.portaria_adm], ['ADM → setor', tp.adm_setor], ['Registro → conclusão', tp.total]].forEach(([i, o]) => add('Tempo médio (horas)', i, o.media, `máximo ${o.maximo === null ? '—' : o.maximo} h · ${o.n} protocolos`));
+      (r.por_tipo || []).filter((t) => t.registrados).forEach((t) => add('Por tipo de documento', t.nome, t.registrados, `concluídos ${t.concluidos} · em andamento ${t.em_andamento}`));
       r.por_setor.forEach((s) => add('Por setor', s.setor, s.total, `concluídos ${s.concluidos} · aguardando ${s.aguardando} · vencidos ${s.vencidos} · ADM→setor ${s.horas_medias === null ? '—' : s.horas_medias + ' h'}`));
-      r.atrasados.forEach((a) => add('Maiores atrasos', a.numero, a.dias_atraso, `${a.setor} · ${a.tipo === 'judicial' ? 'judicial' : 'correspondência'}${a.urgente ? ' · urgente' : ''}`));
+      r.atrasados.forEach((a) => add('Maiores atrasos', a.numero, a.dias_atraso, `${a.setor} · ${(LP.tipoNome ? LP.tipoNome(a.tipo) : a.tipo).toLowerCase()}${a.urgente ? ' · urgente' : ''}`));
       r.por_dia.forEach((d) => add('Registros por dia', data(d.dia + 'T12:00:00'), d.registrados, `concluídos ${d.concluidos}`));
       r.por_usuario.forEach((u) => add('Produtividade por usuário', u.usuario, u.etapas,
         `1ª ${u.etapa1} · 2ª ${u.etapa2} · 3ª ${u.etapa3} · tempo médio ${u.tempo_medio_horas === null ? '—' : `${u.tempo_medio_horas} h`}${u.setor_nome ? ` · ${u.setor_nome}` : ''}`));
@@ -734,6 +764,25 @@
       LP.imprimir('livro', `${LP.cabecalhoImpressao('RELATÓRIO GERENCIAL')}
         <p class="p-meta">Período: ${esc(data(r.periodo.inicio + 'T12:00:00'))} a ${esc(data(r.periodo.fim + 'T12:00:00'))} · Emitido por ${esc(LP.estado().perfil.nome)} em ${data(agora)} ${hora(agora)}</p>
         ${$('#rel-saida').innerHTML.replace(/<p class="dica">.*?<\/p>/s, '').replace(/<button[^>]*>([^<]*)<\/button>/g, '$1')}${LP.rodapeImpressao()}`);
+    }
+
+    // ================================================================== USO DO ESPAÇO GRATUITO (migração 22)
+    const mb = (b) => (b >= 1073741824 ? `${(b / 1073741824).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GB`
+      : `${(b / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: b < 10485760 ? 1 : 0 })} MB`);
+    async function carregarEspaco() {
+      const box = $('#espaco-saida'); if (!box) return;
+      try {
+        const u = await rpc('painel_uso_espaco');
+        const barra = (rot, usado, limite, pct, extra) => { const p = Number(pct) || 0, cls = p >= 95 ? 'ruim' : p >= 80 ? 'atencao' : 'bom';
+          return `<div class="espaco-item"><div class="espaco-cab"><strong>${esc(rot)}</strong><span>${esc(mb(usado))} de ${esc(mb(limite))} · ${esc(String(p).replace('.', ','))}%</span></div>
+            <svg class="espaco-barra" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="${esc(rot)}: ${p}% usado"><rect class="espaco-fundo" x="0" y="0" width="100" height="8"/><rect class="espaco-uso ${cls}" x="0" y="0" width="${Math.min(100, Math.max(1, p))}" height="8"/></svg>
+            ${extra ? `<small class="dica">${extra}</small>` : ''}</div>`; };
+        const meses = u.meses_restantes == null ? '' : u.meses_restantes > 120 ? ' · no ritmo atual, sobra espaço por mais de 10 anos'
+          : ` · no ritmo atual, dura cerca de ${pl(u.meses_restantes, 'mês', 'meses')}`;
+        box.innerHTML = barra('Banco de dados', u.banco_bytes, u.banco_limite, u.banco_pct, 'Protocolos, etapas, assinaturas e trilha.')
+          + barra('Fotos e arquivos', u.arquivos_bytes, u.arquivos_limite, u.arquivos_pct,
+            `${pl(u.fotos_qtd, 'foto', 'fotos')} de envelopes${u.fotos_30_dias_bytes ? ` · ${esc(mb(u.fotos_30_dias_bytes))} nos últimos 30 dias` : ''}${meses}.`);
+      } catch (e) { box.innerHTML = '<p class="dica">Atualize o banco (migração 22) para ver o uso do espaço.</p>'; }
     }
 
     // ================================================================== VERIFICAR INSTALAÇÃO E CHAVES DE AVISO
@@ -919,6 +968,15 @@
 
       // setores
       $('#set-novo').addEventListener('click', () => abrirSetor(null));
+      $('#tipo-novo').addEventListener('click', () => abrirTipo(null));
+      $('#tbody-tipos').addEventListener('click', (ev) => { const b = ev.target.closest('[data-tcod]'); if (b) abrirTipo((painel.tipos || []).find((t) => t.codigo === b.dataset.tcod)); });
+      $('#form-tipo').addEventListener('submit', (ev) => {
+        ev.preventDefault(); const form = ev.target;
+        enviar(form, () => rpc('painel_salvar_tipo', { p_codigo: form.dataset.codigo || null, p_nome: form.nome.value, p_prazo_dias: Number(form.prazo.value || 0),
+          p_urgente: form.urgente.checked, p_foto_obrigatoria: form.foto.checked, p_ativo: form.ativo.checked, p_ordem: Number(form.ordem.value || 100) }),
+        async () => { $('#dlg-tipo').close(); toast('Tipo de documento salvo.'); await carregarTipos(); if (LP.recarregarTipos) await LP.recarregarTipos(); });
+      });
+
       $('#tbody-set').addEventListener('click', (ev) => { const b = ev.target.closest('[data-sid]'); if (b) abrirSetor(painel.setores.find((s) => String(s.id) === b.dataset.sid)); });
       $('#form-setor').addEventListener('submit', (ev) => {
         ev.preventDefault(); const form = ev.target;

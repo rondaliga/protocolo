@@ -1601,4 +1601,91 @@ begin
   perform t.afirma('aviso: sem endereço do sistema, não há botão nem logotipo quebrado', v_html not like '%href=%' and v_html not like '%<img%');
   update public.parametros set valor = v_url_antes where chave = 'url_sistema';
 end $$;
+-- ---------------------------------------------------------------- 21. tipos de documento configuráveis
+do $$
+declare r text; j jsonb; v_id bigint;
+begin
+  perform t.afirma('tipos de sempre migrados', (select count(*) from public.tipos_documento where codigo in ('judicial','correspondencia')) = 2
+    and (select urgente from public.tipos_documento where codigo = 'judicial'));
+  r := t.como('adm@x', $q$select public.painel_salvar_tipo(null,'Ofício',3,false,false,true,30)::text$q$);
+  perform t.afirma('só o gestor cadastra tipos', r like 'ERRO:%', r);
+  r := t.como('gestor@x', $q$select public.painel_salvar_tipo(null,'Ofício',3,false,false,true,30)::text$q$);
+  perform t.afirma('gestor cadastra tipo novo com código gerado', (r::jsonb->>'codigo') = 'oficio', r);
+  r := t.como('gestor@x', $q$select public.painel_salvar_tipo(null,'ofício',3,false,false,true,30)::text$q$);
+  perform t.afirma('nome de tipo repetido é recusado', r like 'ERRO:%Já existe%', r);
+  r := t.como('gestor@x', $q$select public.painel_salvar_tipo(null,'Intimação',2,true,true,true,40)::text$q$);
+  perform t.afirma('tipo urgente com foto obrigatória', (r::jsonb->>'ok') = 'true', r);
+
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Ofício da Secretaria de Saúde','1111',null,'oficio')::text$q$);
+  v_id := (r::jsonb->>'id')::bigint;
+  perform t.afirma('registro com tipo novo usa o prazo do tipo', (r::jsonb->>'ok') = 'true'
+    and (select prazo_data is not null and not urgente from public.protocolos where id = v_id), r);
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Intimação sem foto','1111',null,'intimacao')::text$q$);
+  perform t.afirma('tipo com foto obrigatória exige a foto', r like 'ERRO:%Intimação exige a foto%', r);
+  perform t.afirma('urgência vem do tipo', (select urgente from public.tipos_documento where codigo = 'intimacao'));
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Tipo que não existe','1111',null,'xyz')::text$q$);
+  perform t.afirma('tipo inexistente é recusado', r like 'ERRO:%Tipo de documento inválido%', r);
+  j := t.como('adm@x', format('select public.detalhe_protocolo(%s)::text', v_id))::jsonb;
+  perform t.afirma('detalhe traz o nome do tipo', j->>'tipo_nome' = 'Ofício', j->>'tipo_nome');
+  perform t.afirma('e-mail traz o nome do tipo', public._texto_email('2026-0001','oficio',false,null,null,'x') like '%Tipo: Ofício%');
+
+  r := t.como('gestor@x', $q$select public.painel_salvar_tipo('oficio','Ofício',3,false,false,false,30)::text$q$);
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Ofício com tipo inativo','1111',null,'oficio')::text$q$);
+  perform t.afirma('tipo inativo não aceita registros novos', r like 'ERRO:%inativo%', r);
+  perform t.afirma('protocolos antigos do tipo inativo continuam íntegros', exists (select 1 from public.protocolos where id = v_id and tipo = 'oficio'));
+  j := t.como('gestor@x', $q$select public.painel_relatorio_tipos(current_date - 1, current_date, false)::text$q$)::jsonb;
+  perform t.afirma('relatório por tipo', exists (select 1 from jsonb_array_elements(j) x where x->>'codigo' = 'oficio' and (x->>'registrados')::int >= 1), j::text);
+  perform t.afirma('troca de tipo vai para a trilha', exists (select 1 from public.auditoria where acao = 'TIPO_DOCUMENTO_SALVO'));
+end $$;
+
+-- ---------------------------------------------------------------- 22. espaço, avisos automáticos e entrega ao próprio ADM
+do $$
+declare r text; j jsonb; v_id bigint; v_far uuid := (select id from auth.users where email = 'far@x'); v_n int; v_set bigint;
+begin
+  -- uso do espaço
+  r := t.como('adm@x', 'select public.painel_uso_espaco()::text');
+  perform t.afirma('uso do espaço só para o gestor', r like 'ERRO:%', r);
+  j := t.como('gestor@x', 'select public.painel_uso_espaco()::text')::jsonb;
+  perform t.afirma('uso do espaço traz banco e limites', (j->>'banco_bytes')::bigint > 0 and (j->>'banco_limite')::bigint = 524288000, j::text);
+  j := t.como('gestor@x', 'select public.painel_diagnostico()::text')::jsonb;
+  perform t.afirma('verificação da instalação mostra o espaço', exists (select 1 from jsonb_array_elements(j->'itens') i where i->>'item' = 'Espaço do plano gratuito'), j::text);
+
+  -- fim de delegação avisa titular e substituto
+  r := t.como('adm@x', format($q$select public.painel_delegar_recebimento(%L, current_date, current_date, 'cobertura de um dia', '2222')::text$q$, v_far));
+  perform public._rotina_avisos();
+  perform t.afirma('aviso de fim de delegação para titular e substituto',
+    exists (select 1 from public.fila_email where evento = 'DELEGACAO_FIM' and 'far@x' = any(destinatarios) and 'adm@x' = any(destinatarios)));
+  perform public.painel_revogar_delegacao((r::jsonb->>'id')::bigint, '2222');
+
+  -- setor sem ninguém para receber avisa os gestores, uma vez por semana
+  r := t.como('gestor@x', $q$select public.painel_salvar_setor(null,'Setor Sem Ninguém',true)::text$q$);
+  perform public._verificar_delegacoes(); perform public._verificar_delegacoes();
+  select count(*) into v_n from public.fila_email where evento = 'SETOR_SEM_RESPONSAVEL' and assunto like '%Setor Sem Ninguém%';
+  perform t.afirma('setor sem responsável avisa os gestores uma vez', v_n = 1 and exists (select 1 from public.fila_email
+     where evento = 'SETOR_SEM_RESPONSAVEL' and 'gestor@x' = any(destinatarios)), v_n::text);
+  v_set := (select id from public.setores where nome = 'Setor Sem Ninguém');
+  perform t.como('gestor@x', format($q$select public.painel_salvar_setor(%s,'Setor Sem Ninguém',false)::text$q$, v_set));
+
+  -- entrega ao próprio ADM
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Carta pessoal para o ADM','1111')::text$q$);
+  v_id := (r::jsonb->>'id')::bigint;
+  r := t.como('jur@x', format($q$select public.receber_para_mim(%s,'3333')::text$q$, v_id));
+  perform t.afirma('setor não usa a entrega ao próprio ADM', r like 'ERRO:%Só o ADM%', r);
+  r := t.como('adm@x', format($q$select public.receber_para_mim(%s,'9999')::text$q$, v_id));
+  perform t.afirma('PIN errado não conclui', (r::jsonb->>'ok') = 'false' and (select status from public.protocolos where id = v_id) = 'pendente_adm', r);
+  r := t.como('adm@x', format($q$select public.receber_para_mim(%s,'2222')::text$q$, v_id));
+  perform t.afirma('ADM recebe e conclui a entrega a si mesmo', (r::jsonb->>'ok') = 'true'
+    and (select status from public.protocolos where id = v_id) = 'concluido', r);
+  perform t.afirma('3ª etapa registrada como entrega pessoal ao ADM',
+    (select t3.setor_nome = 'Próprio ADM' and t3.usuario_nome = p.nome from public.tramites t3 join public.perfis p on p.user_id = t3.usuario_id
+      where t3.protocolo_id = v_id and t3.etapa = 3 and p.email = 'adm@x'));
+  perform t.afirma('entrega pessoal na trilha', exists (select 1 from public.auditoria where protocolo_id = v_id and acao = 'ENTREGA_AO_PROPRIO_ADM')
+    and public._categoria_auditoria('ENTREGA_AO_PROPRIO_ADM') = 'tramitacao');
+  r := t.como('adm@x', format($q$select public.receber_para_mim(%s,'2222')::text$q$, v_id));
+  perform t.afirma('não repete a entrega', r like 'ERRO:%não está aguardando%', r);
+  j := t.como('gestor@x', 'select public.painel_listar_setores()::text')::jsonb;
+  perform t.afirma('setor reservado não aparece no painel', not exists (select 1 from jsonb_array_elements(j) s where s->>'nome' like 'Próprio ADM%'));
+  r := t.como('gestor@x', format($q$select public.painel_salvar_setor(%s,'Outro nome',true)::text$q$, (select id from public.setores where especial = 'adm_pessoal')));
+  perform t.afirma('setor reservado não pode ser editado', r like 'ERRO:%reservado%', r);
+end $$;
 \echo '=== TODOS OS TESTES DO SCHEMA PASSARAM ==='

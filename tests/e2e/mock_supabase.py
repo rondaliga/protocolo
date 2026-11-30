@@ -116,6 +116,9 @@ class H(BaseHTTPRequestHandler):
                 ids = re.findall(r"\d+", q.get("protocolo_id", [""])[0])
                 r = como(uid, "select coalesce(jsonb_agg(jsonb_build_object('protocolo_id',protocolo_id,'etapa',etapa,'assinatura_png',assinatura_png)),'[]')::text "
                               f"from public.tramites where assinatura_png is not null and protocolo_id in ({','.join(ids) or '0'})")
+            elif tabela == "tipos_documento":
+                r = como(uid, "select coalesce(jsonb_agg(jsonb_build_object('codigo',codigo,'nome',nome,'prazo_dias',prazo_dias,'urgente',urgente,"
+                              "'foto_obrigatoria',foto_obrigatoria,'ativo',ativo,'ordem',ordem) order by ordem, nome),'[]')::text from public.tipos_documento")
             elif tabela == "setores":
                 r = como(uid, "select coalesce(jsonb_agg(jsonb_build_object('id',id,'nome',nome) order by nome),'[]')::text from public.setores where ativo")
             else:

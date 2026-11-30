@@ -69,7 +69,13 @@
     ? `${pl(-x.dias_restantes, 'dia', 'dias')} de atraso` : x.dias_restantes === 0 ? 'vence hoje' : pl(x.dias_restantes, 'dia', 'dias'));
   const prazoHtml = (x) => (x.status === 'concluido' ? '<span class="sem concluido">Concluído</span>'
     : `<span class="sem ${esc(x.semaforo)}">${esc(SEM[x.semaforo] || x.semaforo)}</span>${x.prazo_data ? `<small class="et-sub">${data(x.prazo_data + 'T12:00:00')} · ${esc(diasTxt(x))}</small>` : ''}`);
-  const tipoHtml = (x) => (x.tipo === 'judicial' ? '<span class="tipo-jud">JUDICIAL</span>' : '') + (x.urgente ? '<span class="tipo-urg">URGENTE</span>' : '');
+  // tipos de documento (migração 21): vêm do banco; sem ela, os dois de sempre
+  const TIPOS_PADRAO = [{ codigo: 'correspondencia', nome: 'Correspondência', prazo_dias: 0, urgente: false, foto_obrigatoria: false, ativo: true },
+    { codigo: 'judicial', nome: 'Demanda judicial', prazo_dias: 5, urgente: true, foto_obrigatoria: true, ativo: true }];
+  const tipoDe = (codigo) => (estado.tipos || TIPOS_PADRAO).find((t) => t.codigo === codigo);
+  const tipoNome = (x) => x.tipo_nome || (tipoDe(x.tipo) || {}).nome || x.tipo;
+  const tipoSelo = (x) => (x.tipo === 'correspondencia' ? '' : x.tipo === 'judicial' ? 'JUDICIAL' : tipoNome(x).toUpperCase());
+  const tipoHtml = (x) => (tipoSelo(x) ? `<span class="tipo-jud">${esc(tipoSelo(x))}</span>` : '') + (x.urgente ? '<span class="tipo-urg">URGENTE</span>' : '');
   // ---- dados do documento (campos opcionais) --------------------------------------------------------
   const DOC_CAMPOS = [['remetente', 'Remetente'], ['num_documento', 'Nº do ofício/documento'],
     ['num_processo', 'Nº do processo'], ['rastreio', 'Código de rastreio']];
@@ -244,6 +250,15 @@
       const d = await rpc('minhas_delegacoes');
       estado.perfil.admDelegado = !!(d && d.adm); estado.perfil.admDe = (d && d.adm_de) || '';
     } catch { /* banco anterior à migração 19 */ }
+  }
+  async function carregarTipos() {
+    try {
+      const l = await rest('tipos_documento?select=codigo,nome,prazo_dias,urgente,foto_obrigatoria,ativo,ordem&order=ordem,nome');
+      estado.tipos = Array.isArray(l) && l.length ? l : TIPOS_PADRAO;
+    } catch { estado.tipos = TIPOS_PADRAO; }      // banco anterior à migração 21
+    const sel = $('#form-novo').tipo, atual = sel.value;
+    sel.innerHTML = estado.tipos.filter((t) => t.ativo).map((t) => `<option value="${esc(t.codigo)}">${esc(t.nome)}</option>`).join('');
+    if (tipoDe(atual) && tipoDe(atual).ativo) sel.value = atual;
   }
   // quem age como ADM: o próprio ADM ou quem o substitui por delegação
   const atuaComoAdm = () => !!estado.perfil && (estado.perfil.papel === 'adm' || estado.perfil.admDelegado);
@@ -421,6 +436,7 @@
     await garantirMfa();
     await carregarPerfil();
     await carregarSessaoConfig();
+    await carregarTipos();
     purgarRascunhosAlheios();
     if (registrarLogin) { try { await rpc('registrar_acesso', { p_evento: 'LOGIN' }); } catch { /* não bloqueia */ } }
     const { perfil } = estado;
@@ -619,7 +635,7 @@
     const histHtml = hist.length ? `<section class="det-sec"><h3>Histórico de alterações</h3><ul class="hist">
       ${hist.map((h) => `<li><div class="hist-cab"><b>${esc(h.tit)}</b><span>${data(h.em)} ${hora(h.em)} · ${esc(h.usr)}</span></div>
         <div class="hist-txt">${esc(h.txt)}</div><div class="hist-just">Justificativa: ${esc(h.just)}</div></li>`).join('')}</ul></section>` : '';
-    const tipoTxt = `${p.tipo === 'judicial' ? 'Demanda judicial' : 'Correspondência'}${p.urgente ? ' · URGENTE' : ''}`;
+    const tipoTxt = `${tipoNome(p)}${p.urgente ? ' · URGENTE' : ''}`;
     $('#detalhe-corpo').innerHTML = `
       <div class="det-topo"><div><span class="det-rot">Protocolo</span><h2>${esc(p.numero)}</h2>
         <div class="det-chips">${p.devolvido ? '<span class="chip devolvido">Devolvido ao ADM</span>' : chip(p.status)}${p.urgente ? '<span class="chip urg">URGENTE</span>' : ''}</div></div>
@@ -729,7 +745,7 @@
     const f = $('#form-novo'), aviso = $('#rascunho-aviso'); aviso.hidden = true;
     let r = null; try { r = JSON.parse(sessionStorage.getItem(chaveRascunho()) || 'null'); } catch { /* ok */ }
     if (!r || Date.now() - Number(r.salvoEm) > 24 * 3600 * 1000) { if (r) limparRascunho(); return; }
-    if (['correspondencia', 'judicial'].includes(r.tipo)) f.tipo.value = r.tipo;
+    if (tipoDe(r.tipo) && tipoDe(r.tipo).ativo) f.tipo.value = r.tipo;
     ajustarTipo(); if (!f.tipo.value) return;
     f.descricao.value = String(r.descricao || '').slice(0, 300); $('#cont-desc').textContent = String(f.descricao.value.length);
     DOC_CAMPOS.forEach(([c]) => { f[c].value = String(r[c] || '').slice(0, Number(f[c].maxLength) || 120); });
@@ -747,14 +763,13 @@
     limparFoto(); ajustarTipo(); restaurarRascunho();
     prepararAssinatura('novo'); $('#dlg-novo').showModal(); f.descricao.focus();
   }
-  const fotoObrigatoria = () => $('#form-novo').tipo.value === 'judicial';
+  const fotoObrigatoria = () => !!(tipoDe($('#form-novo').tipo.value) || {}).foto_obrigatoria;
   function ajustarTipo() {
-    const f = $('#form-novo'), jud = f.tipo.value === 'judicial';
-    $('#foto-obrig').textContent = jud ? '(obrigatória para demanda judicial)' : '(opcional)';
-    $('#foto-obrig').classList.toggle('obrig', jud);
-    $('#dica-tipo').textContent = jud
-      ? 'Demanda judicial: é sempre URGENTE, o prazo padrão é aplicado automaticamente e o ADM é avisado na hora. O ADM pode ajustar o prazo real depois.'
-      : 'Correspondência comum: sem prazo. O ADM é avisado da chegada.';
+    const f = $('#form-novo'), t = tipoDe(f.tipo.value) || TIPOS_PADRAO[0], foto = !!t.foto_obrigatoria;
+    $('#foto-obrig').textContent = foto ? `(obrigatória para ${t.nome.toLowerCase()})` : '(opcional)';
+    $('#foto-obrig').classList.toggle('obrig', foto);
+    const prazo = t.prazo_dias > 0 ? `prazo padrão de ${pl(t.prazo_dias, 'dia útil', 'dias úteis')}, que o ADM pode ajustar depois` : 'sem prazo';
+    $('#dica-tipo').textContent = `${t.nome}: ${t.urgente ? 'sempre URGENTE, ' : ''}${prazo}. O ADM é avisado da chegada na hora.`;
   }
   function limparFoto() {
     if (estado.fotoUrl) URL.revokeObjectURL(estado.fotoUrl);
@@ -815,6 +830,7 @@
         : `Setor final de destino: ${estado.perfil.setor} (definido pelo seu perfil).`;
     }
     const lbl = $('#lbl-destino'); lbl.hidden = etapa !== 2;
+    const paraMim = $('#lbl-para-mim'); paraMim.hidden = etapa !== 2; f.para_mim.checked = false;
     if (etapa === 2) {
       carregarSetores().then((l) => {
         f.destino.innerHTML = '<option value="">Selecione o setor…</option>' + l.map((x) => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join('');
@@ -947,7 +963,7 @@
         <tr><th>Data</th><th>Hora</th><th>Data</th><th>Hora</th><th>Data</th><th>Hora</th></tr>`;
       const linhas = r.itens.map((x) => `<tr>
         <td><b>${esc(x.numero)}</b></td><td>${data(x.e1_em)}</td><td>${hora(x.e1_em)}</td>
-        <td class="d">${x.tipo === 'judicial' ? '<b>[JUDICIAL' + (x.urgente ? ' URGENTE' : '') + ']</b> ' : ''}${esc(x.descricao)}${x.n_correcoes ? ' <i>(descrição corrigida)</i>' : ''}${docMetaPartes(x).length ? `<br><small>${docMetaPartes(x).map(esc).join(' · ')}</small>` : ''}${x.prazo_data ? `<br><small>Prazo: ${data(x.prazo_data + 'T12:00:00')}</small>` : ''}</td>
+        <td class="d">${tipoSelo(x) ? `<b>[${esc(tipoSelo(x))}${x.urgente ? ' URGENTE' : ''}]</b> ` : (x.urgente ? '<b>[URGENTE]</b> ' : '')}${esc(x.descricao)}${x.n_correcoes ? ' <i>(descrição corrigida)</i>' : ''}${docMetaPartes(x).length ? `<br><small>${docMetaPartes(x).map(esc).join(' · ')}</small>` : ''}${x.prazo_data ? `<br><small>Prazo: ${data(x.prazo_data + 'T12:00:00')}</small>` : ''}</td>
         <td>${celulaAssinatura(x.e1_tipo, sig[`${x.id}:1`], x.e1_usuario)}</td>
         <td>${data(x.e2_em)}</td><td>${hora(x.e2_em)}</td><td>${celulaAssinatura(x.e2_tipo, sig[`${x.id}:2`], x.e2_usuario)}</td>
         <td>${data(x.e3_em)}</td><td>${hora(x.e3_em)}</td><td>${celulaAssinatura(x.e3_tipo, sig[`${x.id}:3`], x.e3_usuario, x.e3_setor)}</td></tr>`).join('');
@@ -979,7 +995,7 @@
         <div class="p-folha-qr">${window.QR.svg(linkProtocolo(p.numero), { tamanho: 100, rotulo: `QR Code do protocolo ${p.numero}` })}</div>
         <div class="p-folha-num">${esc(p.numero)}</div>
         <table class="p-ficha-tab"><tbody>
-          <tr><th>Tipo</th><td>${p.tipo === 'judicial' ? 'Demanda judicial' : 'Correspondência'}</td></tr>
+          <tr><th>Tipo</th><td>${esc(tipoNome(p))}</td></tr>
           <tr><th>Registrado em</th><td>${data(p.created_at)} às ${hora(p.created_at, true)}</td></tr>
           <tr><th>Registrado por</th><td>${esc(((p.etapas || []).find((e) => e.etapa === 1) || {}).usuario || '—')}</td></tr>
           <tr><th>Descrição do documento</th><td>${esc(p.descricao)}</td></tr>${linhasDocImpressao(p)}</tbody></table>
@@ -1010,7 +1026,7 @@
         <table class="p-ficha-tab"><tbody>
           <tr><th>Nº do protocolo</th><td><b class="p-num">${esc(p.numero)}</b></td></tr>
           <tr><th>Situação</th><td>${esc(STATUS[p.status])}${p.status !== 'concluido' ? ` — ${esc(p.status === 'pendente_adm' ? 'aguardando o ADM' : 'aguardando ' + (p.setor_destino_nome || 'o setor'))}` : ''}</td></tr>
-          <tr><th>Tipo / prazo</th><td>${p.tipo === 'judicial' ? 'Demanda judicial' : 'Correspondência'}${p.urgente ? ' (URGENTE)' : ''} · Prazo: ${p.prazo_data ? data(p.prazo_data + 'T12:00:00') : 'sem prazo informado'}</td></tr>
+          <tr><th>Tipo / prazo</th><td>${esc(tipoNome(p))}${p.urgente ? ' (URGENTE)' : ''} · Prazo: ${p.prazo_data ? data(p.prazo_data + 'T12:00:00') : 'sem prazo informado'}</td></tr>
           <tr><th>Setor de destino</th><td>${esc(p.setor_destino_nome || e3Setor(p) || '—')}</td></tr>
           <tr><th>Descrição do documento</th><td>${esc(p.descricao)}</td></tr>${linhasDocImpressao(p)}</tbody></table>
         <div class="p-sec">Tramitação (3 etapas)</div>
@@ -1282,9 +1298,18 @@
         });
     });
 
+    $('#form-confirmar').para_mim.addEventListener('change', (ev) => { $('#lbl-destino').hidden = ev.target.checked; });
     $('#form-confirmar').addEventListener('submit', (ev) => {
       ev.preventDefault(); const form = ev.target, etapa = Number(form.dataset.etapa);
       let ass; try { ass = assinaturaDe('conf'); } catch (e) { erroForm(form, e.message); return; }
+      if (etapa === 2 && form.para_mim.checked) {      // documento destinado ao próprio ADM: recebe e conclui num ato só
+        enviar(form, () => rpc('receber_para_mim', { p_protocolo_id: Number(form.dataset.id), p_pin: form.pin.value, p_assinatura: ass.png,
+          p_assinatura_modo: ass.modo }), async (r) => {
+          $('#dlg-confirmar').close(); toast(`${r.numero}: recebido e entregue a você. Protocolo concluído.`);
+          await abrirDetalhe(form.dataset.id); await recarregar();
+        });
+        return;
+      }
       if (etapa === 2 && !form.destino.value) { erroForm(form, 'Selecione o setor de destino.'); return; }
       enviar(form, () => rpc('confirmar_etapa', { p_protocolo_id: Number(form.dataset.id), p_etapa: etapa, p_pin: form.pin.value, p_assinatura: ass.png,
         p_assinatura_modo: ass.modo, p_setor_destino_id: etapa === 2 ? Number(form.destino.value) : null }), async (r) => {
@@ -1412,7 +1437,7 @@
       recarregarSessao: carregarSessaoConfig,
       $, $$, esc, data, hora, rpc, toast, erroForm, enviar, abrirDetalhe, imprimir, cabecalhoImpressao, rodapeImpressao,
       estado: () => estado, aplicarLogo, limparSetores: () => { estado.setores = null; },
-      unidade: () => CFG.UNIDADE,
+      unidade: () => CFG.UNIDADE, tipoNome: (codigo) => tipoNome({ tipo: codigo }), recarregarTipos: carregarTipos,
       enderecoSistema: () => (CFG.URL_SISTEMA || `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`),
     }));
     avisosMod = window.criarAvisos({ $, rpc, toast }); avisosMod.ligar();
