@@ -121,8 +121,8 @@
       </div>
 
       <form class="filtros" id="form-filtros" role="search">
-        <label class="f-busca">Buscar por nº ou descrição
-          <input type="search" name="q" placeholder="Ex.: 2026-0012 ou 2ª Vara Cível" maxlength="100" autocomplete="off">
+        <label class="f-busca">Buscar
+          <input type="search" name="q" placeholder="Nº, descrição, remetente, processo ou rastreio" maxlength="100" autocomplete="off">
         </label>
         <label>Situação
           <select name="status">
@@ -449,9 +449,27 @@
     <p class="dica" id="dica-tipo"></p>
     <label>Descrição do documento
       <textarea name="descricao" rows="3" maxlength="300" required
-        placeholder="Ex.: Ofício nº 123/2026 — 2ª Vara Cível  |  Carta A.R. Correios"></textarea>
+        placeholder="Ex.: Mandado de intimação  |  Carta com resultado de exames"></textarea>
       <small class="contador"><span id="cont-desc">0</span>/300</small>
     </label>
+    <fieldset class="campos-doc" data-campos-doc>
+      <legend>Dados do documento <span>(opcional)</span></legend>
+      <div class="campos-doc-grade">
+        <label>Remetente / órgão de origem
+          <input name="remetente" maxlength="120" autocomplete="off" placeholder="Ex.: 2ª Vara Cível de Natal">
+        </label>
+        <label>Nº do ofício / documento
+          <input name="num_documento" maxlength="60" autocomplete="off" placeholder="Ex.: Ofício nº 123/2026">
+        </label>
+        <label>Nº do processo
+          <input name="num_processo" maxlength="40" autocomplete="off" inputmode="text" placeholder="0000000-00.0000.0.00.0000" aria-describedby="dica-doc">
+        </label>
+        <label>Código de rastreio
+          <input name="rastreio" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ex.: AA123456789BR">
+        </label>
+      </div>
+      <p class="dica campos-doc-dica" id="dica-doc">Preencha o que constar no envelope ou na capa. O nº do processo no padrão CNJ é conferido e formatado; outros formatos (ex.: SEI) também são aceitos.</p>
+    </fieldset>
     <fieldset class="foto-box">
       <legend>Foto do envelope ou da capa <span id="foto-obrig"></span></legend>
       <div class="foto-acoes">
@@ -584,12 +602,30 @@
 <!-- ============ MODAL: CORRIGIR DESCRIÇÃO ============ -->
 <dialog id="dlg-correcao">
   <form id="form-correcao" class="modal-corpo" autocomplete="off">
-    <h2 data-ico="editar">Corrigir descrição</h2>
-    <p class="dica">A descrição original é preservada. A correção fica registrada com seu nome, data/hora e justificativa.</p>
+    <h2 data-ico="editar">Corrigir dados do documento</h2>
+    <p class="dica">Os valores anteriores são preservados. A correção fica registrada com seu nome, data/hora e justificativa.</p>
     <div class="resumo-doc"><strong id="corr-numero"></strong><span id="corr-atual"></span></div>
-    <label>Nova descrição
+    <label>Descrição do documento
       <textarea name="descricao_nova" rows="3" maxlength="300" required></textarea>
     </label>
+    <fieldset class="campos-doc" data-campos-doc>
+      <legend>Dados do documento <span>(opcional)</span></legend>
+      <div class="campos-doc-grade">
+        <label>Remetente / órgão de origem
+          <input name="remetente" maxlength="120" autocomplete="off">
+        </label>
+        <label>Nº do ofício / documento
+          <input name="num_documento" maxlength="60" autocomplete="off">
+        </label>
+        <label>Nº do processo
+          <input name="num_processo" maxlength="40" autocomplete="off" placeholder="0000000-00.0000.0.00.0000">
+        </label>
+        <label>Código de rastreio
+          <input name="rastreio" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        </label>
+      </div>
+      <p class="dica campos-doc-dica">Para apagar um dado, deixe o campo em branco.</p>
+    </fieldset>
     <label>Justificativa (obrigatória)
       <textarea name="justificativa" rows="2" minlength="10" maxlength="500" required
         placeholder="Ex.: erro de digitação no número do ofício"></textarea>

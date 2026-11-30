@@ -5,7 +5,7 @@ O pg_dump leva só o banco; as fotos ficam no Storage. Este script baixa as foto
 (pela data de envio) para uma pasta, junto com um MANIFESTO.sha256, ou envia de volta as fotos
 de uma pasta para o bucket (restauração). Só usa a biblioteca padrão do Python.
 
-  baixar:     python3 scripts/backup_fotos.py baixar AAAA-MM PASTA
+  baixar:     python3 scripts/backup_fotos.py baixar AAAA-MM PASTA     (ou "tudo" no lugar do mês)
   restaurar:  python3 scripts/backup_fotos.py restaurar PASTA
 
 Variáveis: SUPABASE_URL e SUPABASE_SERVICE_KEY (chave service_role / secret — SOMENTE em segredo do
@@ -67,7 +67,7 @@ def quote(nome):
 def baixar(mes, pasta):
     destino = pathlib.Path(pasta)
     destino.mkdir(parents=True, exist_ok=True)
-    objetos = [(n, c) for n, c in listar() if c.startswith(mes)]
+    objetos = [(n, c) for n, c in listar() if mes == "tudo" or c.startswith(mes)]
     manifesto = []
     for nome, _ in objetos:
         conteudo = pedir("GET", f"object/{BUCKET}/{quote(nome)}", tipo="application/octet-stream")
@@ -104,7 +104,7 @@ def restaurar(pasta):
 if __name__ == "__main__":
     if not BASE or not KEY:
         sys.exit("Defina SUPABASE_URL e SUPABASE_SERVICE_KEY.")
-    if len(sys.argv) == 4 and sys.argv[1] == "baixar" and len(sys.argv[2]) == 7:
+    if len(sys.argv) == 4 and sys.argv[1] == "baixar" and (len(sys.argv[2]) == 7 or sys.argv[2] == "tudo"):
         baixar(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == "restaurar":
         restaurar(sys.argv[2])

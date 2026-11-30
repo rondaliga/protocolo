@@ -24,6 +24,10 @@ Use dois navegadores (ou uma janela anônima) para ver os usuários ao mesmo tem
 1. **Portaria**
    - [ ] Registrar um protocolo **judicial** (sai urgente automaticamente) com foto do envelope (teste a câmera no celular Android, se possível).
    - [ ] O protocolo aparece no livro com o número do ano.
+   - [ ] Registrar outro protocolo preenchendo os **Dados do documento** (remetente, nº do ofício, nº do processo e rastreio). Teste um nº de processo com um dígito trocado: o sistema avisa antes de enviar.
+   - [ ] Os dados aparecem sob a descrição no livro e no detalhe; a busca acha o protocolo pelo nº do processo (só os números) e pelo rastreio.
+   - [ ] Registrar um protocolo **sem** preencher esses dados: funciona normalmente (são opcionais).
+   - [ ] No detalhe, **Corrigir dados**: altere o remetente e apague o rastreio. O histórico mostra o valor anterior e o novo.
 2. **ADM**
    - [ ] Recebe o **e-mail** em instantes e o **sino** acende em até 10 segundos.
    - [ ] Abre o protocolo, **confirma o recebimento** com o PIN, escolhe o setor.

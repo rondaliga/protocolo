@@ -43,7 +43,7 @@ jobs:
 
       - name: Manter as rotinas agendadas ativas
         run: |
-          privado="$(gh api "repos/${{ github.repository }}" --jq .private 2>/dev/null || echo false)"
+          privado="$(gh api "repos/${{ github.repository }}" --jq .private 2>/dev/null || echo true)"   # na dúvida, trata como privado (falha visível)
           echo "PRIVADO=$privado" >> "$GITHUB_ENV"
           [ "$privado" = "true" ] && { echo "Repositório privado: não é preciso."; exit 0; }
           for f in backup.yml notificacoes.yml; do
@@ -53,17 +53,22 @@ jobs:
       - name: Conferir configuração
         id: cfg
         run: |
-          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
-            echo "::warning::Backup NÃO executado: cadastre os segredos SUPABASE_DB_URL e BACKUP_PASSPHRASE (README, seção Backup diário)."
+          # Repositório privado = é o repositório de backup: faltar qualquer segredo é FALHA (vermelho), não aviso,
+          # para o backup nunca parar em silêncio. Público: sem segredo nenhum é o esperado (só mantém o projeto ativo).
+          faltam=""
+          for s in SUPABASE_DB_URL BACKUP_PASSPHRASE SUPABASE_SERVICE_KEY; do [ -z "${!s}" ] && faltam="$faltam $s"; done
+          if [ "$PRIVADO" = "true" ] || [ -n "$SUPABASE_DB_URL$BACKUP_PASSPHRASE$SUPABASE_SERVICE_KEY" ]; then
+            if [ -n "$faltam" ]; then
+              echo "::error::Backup NÃO executado: falta(m) o(s) segredo(s)$faltam (Settings → Secrets and variables → Actions)."
+              exit 1
+            fi
+          fi
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::warning::Backup NÃO executado neste repositório (sem segredos). Esperado no repositório público do site."
             echo "banco=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "banco=true" >> "$GITHUB_OUTPUT"
-          if [ -z "$SUPABASE_SERVICE_KEY" ]; then
-            echo "::warning::Fotos fora do backup: cadastre o segredo SUPABASE_SERVICE_KEY."
-            echo "fotos=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "fotos=true" >> "$GITHUB_OUTPUT"
-          fi
+          echo "fotos=true" >> "$GITHUB_OUTPUT"
           echo "mes=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
           echo "releases=${BACKUP_RELEASES:-$PRIVADO}" >> "$GITHUB_OUTPUT"
           # nos 3 primeiros dias do mês, refaz também as fotos do mês anterior (fecha o mês com folga)
