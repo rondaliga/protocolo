@@ -442,7 +442,7 @@ begin
   perform t.afirma('gestor envia os dados de acesso', r not like 'ERRO:%' and (r::jsonb->>'ok') = 'true' and (r::jsonb->>'email') = 'novo@x.com', r);
   select * into v_fila from public.fila_email where evento = 'BOAS_VINDAS' order by id desc limit 1;
   perform t.afirma('e-mail formal vai só ao novo usuário, com assunto padrão',
-    v_fila.destinatarios = array['novo@x.com'] and v_fila.assunto = '[Livro de Protocolo] Dados de acesso ao sistema', v_fila.assunto);
+    v_fila.destinatarios = array['novo@x.com'] and v_fila.assunto like 'Boas-vindas ao Livro de Protocolo Eletrônico%', v_fila.assunto);
   perform t.afirma('e-mail traz endereço, usuário, senha e PIN provisórios',
     v_fila.corpo like '%https://exemplo.org/livro/%' and v_fila.corpo like '%novo@x.com%' and v_fila.corpo like '%Senha-Forte-123%' and v_fila.corpo like '%2468%', v_fila.corpo);
   perform t.afirma('e-mail tem versão HTML com logo/título, credenciais, botão e sem scripts',
@@ -451,6 +451,9 @@ begin
   perform t.afirma('e-mail traz saudação formal, primeiro acesso, aviso de segurança e assinatura',
     v_fila.corpo like 'Prezado(a) Novo Usuário,%' and v_fila.corpo like '%PRIMEIRO ACESSO%'
     and v_fila.corpo like '%intransferível%' and v_fila.corpo like '%Atenciosamente,%', v_fila.corpo);
+  perform t.afirma('boas-vindas: perfil explicado, passos do primeiro acesso e unidade',
+    v_fila.corpo like '%Seu perfil: Administração (ADM)%' and v_fila.corpo_html like '%SEU PERFIL%'
+    and v_fila.corpo_html like '%PRIMEIRO ACESSO EM TRÊS PASSOS%' and v_fila.corpo_html like '%CECAN – LNRCC%', left(v_fila.corpo, 200));
   perform t.afirma('envio dos dados de acesso fica na trilha sem as credenciais',
     exists (select 1 from public.auditoria where acao = 'ACESSO_ENVIADO_POR_EMAIL')
     and not exists (select 1 from public.auditoria where acao = 'ACESSO_ENVIADO_POR_EMAIL' and detalhes::text like '%Senha-Forte-123%'));
@@ -703,7 +706,7 @@ end $$;
 do $$
 declare r text;
 begin
-  perform t.afirma('schema_versao registra os 19 arquivos', (select count(*) from public.schema_versao) = 19 and public.versao_schema() = 19);
+  perform t.afirma('schema_versao registra todos os arquivos', (select count(*) from public.schema_versao) = public._versao_esperada() and public.versao_schema() = public._versao_esperada());
   perform t.afirma('tabela schema_versao não é legível pelo cliente', not has_table_privilege('authenticated', 'public.schema_versao', 'select'));
   update public.parametros set valor = '4' where chave = 'alerta_prazo_dias';
   perform t.afirma('semáforo "vence em breve" acompanha o parâmetro de antecedência',
@@ -719,7 +722,7 @@ begin
   perform t.afirma('retenção é negada a quem não é gestor', r like 'ERRO:%', r);
   r := t.como('gestor@x', $q$select public.exportar_backup()::text$q$);
   perform t.afirma('gestor exporta o backup completo', (r::jsonb ? 'protocolos') and (r::jsonb ? 'tramites') and (r::jsonb ? 'auditoria')
-     and (r::jsonb->>'versao_schema') = '19', left(r, 120));
+     and (r::jsonb->>'versao_schema')::int = public._versao_esperada(), left(r, 120));
   perform t.afirma('backup não leva a imagem da assinatura', r not like '%assinatura_png%');
   perform t.afirma('exportação do backup é registrada na trilha', exists (select 1 from public.auditoria where acao = 'BACKUP_EXPORTADO')
      and t.como('gestor@x', 'select (public.verificar_auditoria()->>''ok'')') = 'true');
@@ -1576,5 +1579,26 @@ begin
   r := t.como('far@x', format($q$select public.confirmar_etapa(%s,2,'4455',null,%s)::text$q$, (r::jsonb->>'id')::bigint, v_jur));
   perform t.afirma('encerrada a delegação, não recebe mais como ADM', r like 'ERRO:%permissão%', r);
   perform t.afirma('e-mails para o ADM voltam a não incluir o substituto', not ((select email from public.perfis where user_id = v_far) = any (public._emails(array['adm']))));
+end $$;
+-- ---------------------------------------------------------------- 20. e-mails com aparência institucional
+do $$
+declare v_txt text; v_html text; v_url_antes text := public._param_text('url_sistema', '');
+begin
+  insert into public.parametros (chave, valor, descricao) values ('url_sistema', 'https://exemplo.org/livro', 'teste')
+    on conflict (chave) do update set valor = excluded.valor;
+  v_txt := public._texto_email('2026-0042', 'judicial', true, date '2026-12-20', null, 'Chegou uma nova demanda na Portaria e aguarda o recebimento do ADM.');
+  v_html := public._texto_para_html_email('[Protocolo URGENTE] 2026-0042 aguardando o ADM', v_txt);
+  perform t.afirma('aviso: botão leva direto ao protocolo', v_html like '%href="https://exemplo.org/livro/#p=2026-0042"%' and v_html like '%Abrir o protocolo 2026-0042%');
+  perform t.afirma('aviso: selo de URGENTE e quadro com tipo e prazo', v_html like '%URGENTE%' and v_html like '%Demanda judicial%' and v_html like '%20/12/2026%');
+  perform t.afirma('aviso: logotipo publicado com o site', v_html like '%src="https://exemplo.org/livro/assets/logo.png"%');
+  perform t.afirma('aviso: a linha "Acesse o sistema" vira só o botão', v_html not like '%Acesse o sistema%');
+  perform t.afirma('aviso: título vem do assunto, sem o prefixo', v_html like '%2026-0042 aguardando o ADM%' and v_html not like '%[Protocolo%');
+  v_html := public._texto_para_html_email('[Protocolo VENCIDO] 2026-0042 passou do prazo',
+    public._texto_email('2026-0042', 'correspondencia', false, date '2026-11-01', null, 'URGENTE: o prazo <b>venceu</b>.'));
+  perform t.afirma('aviso: selo de prazo vencido e texto escapado', v_html like '%PRAZO VENCIDO%' and v_html like '%&lt;b&gt;venceu&lt;/b&gt;%' and v_html not like '%<b>venceu%');
+  update public.parametros set valor = '' where chave = 'url_sistema';
+  v_html := public._texto_para_html_email('[Protocolo] 2026-0042 aguardando o ADM', v_txt);
+  perform t.afirma('aviso: sem endereço do sistema, não há botão nem logotipo quebrado', v_html not like '%href=%' and v_html not like '%<img%');
+  update public.parametros set valor = v_url_antes where chave = 'url_sistema';
 end $$;
 \echo '=== TODOS OS TESTES DO SCHEMA PASSARAM ==='
