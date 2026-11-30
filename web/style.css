@@ -880,3 +880,6 @@ td.desc .doc-meta .ids span:not(:last-child)::after { content: " ·"; }
 .espaco-item small { display: block; margin-top: .35rem; }
 /* Tipos de documento: no celular a tabela vira cartões (mesmas regras da lista de usuários) */
 #tbody-tipos td.num { text-align: left; }
+
+/* Delegações dentro da aba Usuários: separa da lista de usuários */
+#sub-usuarios #sis-delegacoes { margin-top: 2.2rem; }

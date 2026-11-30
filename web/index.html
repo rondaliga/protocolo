@@ -238,7 +238,7 @@
         <button data-ico="pessoas" type="button" class="subaba ativa" data-sub="usuarios">Usuários</button>
         <button data-ico="grafico" type="button" class="subaba" data-sub="relatorios">Relatórios</button>
         <button data-ico="sliders" type="button" class="subaba" data-sub="sistema">Sistema</button>
-        <button data-ico="predio" type="button" class="subaba" data-sub="cadastros">Setores e feriados</button>
+        <button data-ico="predio" type="button" class="subaba" data-sub="cadastros">Cadastros</button>
         <button data-ico="nuvem" type="button" class="subaba" data-sub="backup">Backup e retenção</button>
       </nav>
 
@@ -261,11 +261,18 @@
             <tbody id="tbody-usr"></tbody>
           </table>
         </div>
+        <section class="sis-sec" id="sis-delegacoes" aria-labelledby="sis-delegacoes-t">
+          <h2 data-ico="seguir" id="sis-delegacoes-t" tabindex="-1">Delegações de recebimento</h2>
+          <p class="dica">Períodos em que outra pessoa foi autorizada a receber no lugar do ADM ou do responsável de um setor
+            (ex.: férias). Quem delega faz isso em Minha conta → Delegar recebimento; você pode revogar qualquer delegação a qualquer momento.</p>
+          <div class="tabela-wrap">
+            <table class="tabela-usr">
+              <thead><tr><th>Função / setor</th><th>Delegado por</th><th>Para</th><th>Período</th><th>Situação</th><th>Ações</th></tr></thead>
+              <tbody id="tbody-deleg"></tbody>
+            </table>
+          </div>
+        </section>
       </div>
-
-
-
-
       <div id="sub-relatorios" class="sub" hidden>
         <section class="sis-sec" aria-labelledby="rel-t">
           <h2 data-ico="grafico" id="rel-t" tabindex="-1">Relatórios gerenciais</h2>
@@ -382,17 +389,6 @@
           <table>
             <thead><tr><th>Setor</th><th>Usuários ativos</th><th>Situação</th><th>Ações</th></tr></thead>
             <tbody id="tbody-set"></tbody>
-          </table>
-        </div>
-        </section>
-        <section class="sis-sec" id="sis-delegacoes" aria-labelledby="sis-delegacoes-t">
-        <h2 data-ico="seguir" id="sis-delegacoes-t" tabindex="-1">Delegações de recebimento</h2>
-        <p class="dica">Períodos em que outra pessoa foi autorizada a receber e tramitar documentos no lugar do responsável de um setor
-          (ex.: férias). Você pode revogar qualquer delegação a qualquer momento.</p>
-        <div class="tabela-wrap">
-          <table>
-            <thead><tr><th>Setor</th><th>Delegado por</th><th>Para</th><th>Período</th><th>Situação</th><th>Ações</th></tr></thead>
-            <tbody id="tbody-deleg"></tbody>
           </table>
         </div>
         </section>

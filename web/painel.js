@@ -264,10 +264,10 @@
       salvarSub(n);
       $$('.subaba').forEach((b) => b.classList.toggle('ativa', b.dataset.sub === n));
       SUBS.forEach((s) => { $(`#sub-${s}`).hidden = s !== n; });
-      if (n === 'usuarios') carregarUsuarios();
+      if (n === 'usuarios') { carregarUsuarios(); carregarDelegacoes(); }
       else if (n === 'relatorios') iniciarRelatorio();
       else if (n === 'sistema') { carregarParametros(); carregarSistema(); }
-      else if (n === 'cadastros') { carregarTipos(); carregarSetores(); carregarFeriados(); carregarDelegacoes(); }
+      else if (n === 'cadastros') { carregarTipos(); carregarSetores(); carregarFeriados(); }
       else carregarBackup();
     }
     const falha = (e) => toast(e.message, true);
@@ -466,8 +466,9 @@
     }
     function renderDelegacoes() {
       $('#tbody-deleg').innerHTML = painel.delegacoes.map((d) => `<tr class="${d.vigente ? '' : 'inativo'}">
-        <td>${esc(d.setor_nome)}</td><td>${esc(d.delegante_nome)}</td><td>${esc(d.delegado_nome)}</td>
-        <td>${data(`${d.inicio}T12:00:00`)} – ${data(`${d.fim}T12:00:00`)}</td>
+        <td data-rot="Função / setor"><strong>${esc(d.setor_nome)}</strong></td><td data-rot="Delegado por">${esc(d.delegante_nome)}</td>
+        <td data-rot="Para">${esc(d.delegado_nome)}</td>
+        <td data-rot="Período">${data(`${d.inicio}T12:00:00`)} – ${data(`${d.fim}T12:00:00`)}</td>
         <td>${d.vigente ? '<span class="sit ok">Em vigor</span>' : d.ativa ? '<span class="sit">Agendada</span>' : '<span class="sit off">Encerrada</span>'}</td>
         <td class="acoes">${d.ativa && d.pode_revogar ? `<button type="button" class="btn mini sec" data-did="${esc(d.id)}" data-ico="fechar">Revogar</button>` : ''}</td></tr>`).join('')
         || '<tr><td colspan="6" class="vazio">Nenhuma delegação registrada.</td></tr>';
@@ -494,7 +495,7 @@
             </div><p class="param-aviso" id="p-exped" hidden></p></section>
           <section class="cartao-cfg"><h3 data-ico="cronometro">Prazos</h3>
             <p class="dica">O prazo padrão, a urgência e a foto obrigatória de cada tipo de documento ficam em
-              <strong>Setores e feriados → Tipos de documento</strong>.</p>
+              <strong>Cadastros → Tipos de documento</strong>.</p>
             <div class="param-linhas">
               <label>Avisar com antecedência de <span class="un-in"><input type="number" name="alerta_prazo_dias" min="0" max="365" step="1" required><i>dias</i></span></label>
             </div></section>
