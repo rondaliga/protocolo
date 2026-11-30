@@ -414,6 +414,16 @@ A função `enviar-push` guarda e gera as próprias chaves no banco; ativar é u
   Painel → Setores e feriados → Delegações (a do ADM aparece como "ADM (2ª etapa)").
 - Lembrete: o **gestor** também pode fazer a etapa do ADM a qualquer momento, e havendo mais de um ADM ativo, qualquer um deles recebe.
 
+## 4S. E-mails com aparência institucional (migração 20)
+
+- **Avisos** (chegada, encaminhado, reencaminhado, devolvido, prazo próximo/vencido e teste): cabeçalho com o logotipo,
+  selo de **URGENTE** ou **PRAZO VENCIDO**, quadro com Protocolo, Tipo e Prazo e o botão **"Abrir o protocolo"**, que leva direto
+  ao protocolo (o mesmo link do QR Code). O logotipo e o botão usam o "Endereço do sistema" de *Prazos e regras*.
+- **Boas-vindas ao novo usuário:** mensagem formal, com o perfil da pessoa explicado, os dados de acesso num quadro fácil de
+  copiar (inclusive no celular), o primeiro acesso em três passos e a orientação de segurança.
+- Os e-mails continuam **sem a descrição e sem os dados do documento** (LGPD), e o texto com as credenciais de boas-vindas
+  continua sendo apagado do banco assim que o e-mail sai.
+
 ## 4F. Versão 6 — backup agendado, verificação em duas etapas, aviso de logout e rascunho
 
 ### Backup diário cifrado (`.github/workflows/backup.yml`)
