@@ -865,3 +865,7 @@ td.desc .doc-meta .ids span { white-space: nowrap; }
 td.desc .doc-meta .ids span:not(:last-child)::after { content: " ·"; }
 .det-grade .dd-mono { font-variant-numeric: tabular-nums; }
 .hist-txt { white-space: pre-line; }
+
+/* Janela "Delegar recebimento": espaço entre os campos (computador e celular) */
+#form-delegar, #form-deleg-revogar { display: grid; gap: .8rem; }
+#form-delegar .modal-acoes { margin-top: .2rem; }

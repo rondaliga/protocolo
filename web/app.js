@@ -239,8 +239,14 @@
     if (!linhas || !linhas.length) throw new ErroApi('Seu usuário não possui perfil ativo neste sistema. Procure o administrador.', 403);
     const p = linhas[0];
     estado.perfil = { nome: p.nome, papel: p.papel, setor_id: p.setor_id, setor: p.setores && p.setores.nome,
-                      deveTrocarSenha: !!p.deve_trocar_senha, deveTrocarPin: !!p.deve_trocar_pin };
+                      deveTrocarSenha: !!p.deve_trocar_senha, deveTrocarPin: !!p.deve_trocar_pin, admDelegado: false, admDe: '' };
+    try {        // substituindo o ADM por delegação (migração 19)? sem a migração, segue como antes
+      const d = await rpc('minhas_delegacoes');
+      estado.perfil.admDelegado = !!(d && d.adm); estado.perfil.admDe = (d && d.adm_de) || '';
+    } catch { /* banco anterior à migração 19 */ }
   }
+  // quem age como ADM: o próprio ADM ou quem o substitui por delegação
+  const atuaComoAdm = () => !!estado.perfil && (estado.perfil.papel === 'adm' || estado.perfil.admDelegado);
 
   // tempo de inatividade vem do banco (ajustável em "Prazos e regras"); IDLE_MINUTES do config.js só vale se o banco não responder
   async function carregarSessaoConfig() {
@@ -381,15 +387,20 @@
     const f = $('#form-delegar'), fr = $('#form-deleg-revogar');
     f.reset(); erroForm(f, ''); fr.reset(); erroForm(fr, '');
     f.inicio.min = f.fim.min = new Date().toISOString().slice(0, 10);
+    const ehAdm = estado.perfil.papel === 'adm';
+    $('#deleg-explica').textContent = ehAdm
+      ? 'Em férias ou afastamento, outra pessoa ativa no sistema pode substituir você como ADM por um período definido: receber os documentos, escolher o setor de destino, reencaminhar e ajustar prazos, sem precisar do seu PIN. Tudo fica registrado na trilha de auditoria.'
+      : 'Em férias ou afastamento, outra pessoa ativa no sistema pode receber e tramitar os documentos do seu setor por um período definido, sem precisar do seu PIN. A troca fica registrada na trilha de auditoria normalmente.';
     $('#deleg-atual').innerHTML = 'Carregando…'; fr.hidden = true;
     $('#dlg-delegacao').showModal();
     try {
       const [candidatos, lista] = await Promise.all([rpc('usuarios_para_delegar'), rpc('painel_listar_delegacoes')]);
       f.delegado.innerHTML = '<option value="">Selecione…</option>'
         + candidatos.map((u) => `<option value="${esc(u.user_id)}">${esc(u.nome)} (${esc(PAPEL[u.papel] || u.papel)}${u.setor_nome ? ` · ${esc(u.setor_nome)}` : ''})</option>`).join('');
-      const minha = lista.find((d) => d.ativa && d.delegante_nome === estado.perfil.nome);
+      const minha = lista.find((d) => d.ativa && (d.minha ?? d.delegante_nome === estado.perfil.nome));
       if (minha) {
-        $('#deleg-atual').innerHTML = `<p class="dica">Ativa agora: <strong>${esc(minha.delegado_nome)}</strong> recebe pelo seu setor até ${data(`${minha.fim}T12:00:00`)}.</p>`;
+        const quando = minha.vigente ? 'Ativa agora' : `Agendada a partir de ${data(`${minha.inicio}T12:00:00`)}`;
+        $('#deleg-atual').innerHTML = `<p class="dica">${quando}: <strong>${esc(minha.delegado_nome)}</strong> ${ehAdm ? 'substitui você como ADM' : 'recebe pelo seu setor'} até ${data(`${minha.fim}T12:00:00`)}.</p>`;
         fr.dataset.id = String(minha.id); fr.hidden = false;
       } else { $('#deleg-atual').innerHTML = ''; }
     } catch (e) { erroForm(f, e.message); }
@@ -414,14 +425,15 @@
     if (registrarLogin) { try { await rpc('registrar_acesso', { p_evento: 'LOGIN' }); } catch { /* não bloqueia */ } }
     const { perfil } = estado;
     $('#usr-nome').textContent = perfil.nome;
-    $('#usr-papel').textContent = PAPEL[perfil.papel] + (perfil.setor ? ` · ${perfil.setor}` : '');
+    $('#usr-papel').textContent = PAPEL[perfil.papel] + (perfil.setor ? ` · ${perfil.setor}` : '')
+      + (perfil.admDelegado ? ` · substituindo o ADM${perfil.admDe ? ` (${perfil.admDe})` : ''}` : '');
     $('#btn-novo').hidden = !['portaria', 'gestor'].includes(perfil.papel);
-    $('#atalho-meus').hidden = perfil.papel === 'portaria';
+    $('#atalho-meus').hidden = perfil.papel === 'portaria' && !perfil.admDelegado;
     $('#btn-aba-auditoria').hidden = perfil.papel !== 'gestor';
     $('#btn-aba-painel').hidden = perfil.papel !== 'gestor';
-    $('#btn-delegar').hidden = perfil.papel !== 'super_setor';
+    $('#btn-delegar').hidden = !['super_setor', 'adm'].includes(perfil.papel);
     $$('.eu').forEach((e) => { e.textContent = perfil.nome; });
-    $('.sino-wrap').hidden = perfil.papel === 'portaria'; estado.alertasVistos = null; estado.setores = null;
+    $('.sino-wrap').hidden = perfil.papel === 'portaria' && !perfil.admDelegado; estado.alertasVistos = null; estado.setores = null;
     estado.ultimaAtividade = Date.now();
     mostrar('app');
     restaurarFiltros();
@@ -483,7 +495,7 @@
     const opc = $('select[name="alerta"] option[value="criticos"]'); if (opc) opc.textContent = `Vence em até ${dias} ${dias === 1 ? 'dia' : 'dias'}`;
     const bd = $('#atalhos [data-alerta="devolvidos"] .n'); if (bd) bd.textContent = r.devolvidos ? ` (${r.devolvidos})` : '';
     const fx = $('#faixa-alertas');
-    fx.hidden = !r.vencidos || estado.perfil.papel === 'portaria';
+    fx.hidden = !r.vencidos || (estado.perfil.papel === 'portaria' && !estado.perfil.admDelegado);
     fx.innerHTML = `${window.ico('alerta')}<span>Atenção: ${r.vencidos === 1 ? '1 demanda com prazo vencido' : `${r.vencidos} demandas com prazo vencido`}.</span>`;
   }
 
@@ -563,12 +575,13 @@
 
   function renderDetalhe(p) {
     const papel = estado.perfil.papel;
-    const podeAdm = ['adm', 'gestor'].includes(papel) && p.status === 'pendente_adm';
+    const adm = papel === 'gestor' || atuaComoAdm();
+    const podeAdm = adm && p.status === 'pendente_adm';
     const podeSetor = ['super_setor', 'gestor'].includes(papel) && p.status === 'pendente_setor' && !p.devolvido;
-    const podeReenc = ['adm', 'gestor'].includes(papel) && p.status === 'pendente_setor';
+    const podeReenc = adm && p.status === 'pendente_setor';
     const podeDevolver = ['super_setor', 'gestor'].includes(papel) && p.status === 'pendente_setor' && !p.devolvido;
-    const podeCorrigir = ['portaria', 'adm', 'gestor'].includes(papel);
-    const podePrazo = ['adm', 'gestor'].includes(papel) && p.status !== 'concluido';
+    const podeCorrigir = papel === 'portaria' || adm;
+    const podePrazo = adm && p.status !== 'concluido';
     const linhas = etapasCompletas(p).map((e) => {
       if (!e.feito) return `<li class="pendente"><span class="no">${e.n}</span><div class="et-corpo">
         <div class="et-cab"><b>${esc(e.nome)}</b><span class="et-st aguarda">Aguardando</span></div>
@@ -1073,21 +1086,24 @@
   const TXT_SINO = { adm: 'aguardando o seu recebimento', super_setor: 'encaminhado ao seu setor', gestor: 'em atraso' };
 
   async function verificarAlertas(avisar) {
-    if (!estado.perfil || estado.perfil.papel === 'portaria') return;
+    if (!estado.perfil || (estado.perfil.papel === 'portaria' && !estado.perfil.admDelegado)) return;
     let r; try { r = await rpc('minhas_pendencias'); } catch { return; }
     const itens = r.itens || [];
+    // texto pela situação de cada protocolo (quem substitui o ADM pode ter pendências de ADM e do próprio setor)
+    const txtSino = (x) => (r.papel === 'gestor' ? TXT_SINO.gestor
+      : (x.status === 'pendente_adm' || x.devolvido ? TXT_SINO.adm : TXT_SINO.super_setor));
     const n = $('#sino-n'); n.textContent = itens.length; n.hidden = itens.length === 0;
     document.title = `${itens.length ? `(${itens.length}) ` : ''}Livro de Protocolo · ${CFG.UNIDADE}`;
     $('#vazio-sino').hidden = itens.length > 0;
     $('#lista-sino').innerHTML = itens.map((x) => `<li data-id="${esc(x.id)}" class="${x.semaforo === 'vencido' ? 'alerta' : ''}">
-      <strong>${esc(x.numero)}</strong> ${tipoHtml(x)} ${esc(TXT_SINO[r.papel] || '')}
+      <strong>${esc(x.numero)}</strong> ${tipoHtml(x)} ${esc(txtSino(x))}
       <small>${x.aguardando_desde ? esc(ha(x.aguardando_desde)) : ''}${x.prazo_data ? ` · prazo ${data(x.prazo_data + 'T12:00:00')} (${esc(diasTxt(x))})` : ''}</small></li>`).join('');
     const ids = new Set(itens.map((x) => `${x.id}:${x.status}`));
     if (avisar && estado.alertasVistos) {
       const novos = itens.filter((x) => !estado.alertasVistos.has(`${x.id}:${x.status}`));
       if (novos.length) {
         bipe(); $('#btn-sino').classList.add('toca'); setTimeout(() => $('#btn-sino').classList.remove('toca'), 2000);
-        const txt = novos.length === 1 ? `Protocolo ${novos[0].numero}${novos[0].urgente ? ' URGENTE' : ''} ${TXT_SINO[r.papel] || 'precisa de atenção'}.`
+        const txt = novos.length === 1 ? `Protocolo ${novos[0].numero}${novos[0].urgente ? ' URGENTE' : ''} ${txtSino(novos[0])}.`
           : `${novos.length} protocolos novos precisam da sua atenção.`;
         toast(txt);
         try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden && !(avisosMod && avisosMod.ativoNesteAparelho())) new Notification('Livro de Protocolo', { body: txt, tag: 'protocolo' }); } catch { /* ignora */ }
