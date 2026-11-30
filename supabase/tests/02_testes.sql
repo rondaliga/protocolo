@@ -703,7 +703,7 @@ end $$;
 do $$
 declare r text;
 begin
-  perform t.afirma('schema_versao registra os 18 arquivos', (select count(*) from public.schema_versao) = 18 and public.versao_schema() = 18);
+  perform t.afirma('schema_versao registra os 19 arquivos', (select count(*) from public.schema_versao) = 19 and public.versao_schema() = 19);
   perform t.afirma('tabela schema_versao não é legível pelo cliente', not has_table_privilege('authenticated', 'public.schema_versao', 'select'));
   update public.parametros set valor = '4' where chave = 'alerta_prazo_dias';
   perform t.afirma('semáforo "vence em breve" acompanha o parâmetro de antecedência',
@@ -719,7 +719,7 @@ begin
   perform t.afirma('retenção é negada a quem não é gestor', r like 'ERRO:%', r);
   r := t.como('gestor@x', $q$select public.exportar_backup()::text$q$);
   perform t.afirma('gestor exporta o backup completo', (r::jsonb ? 'protocolos') and (r::jsonb ? 'tramites') and (r::jsonb ? 'auditoria')
-     and (r::jsonb->>'versao_schema') = '18', left(r, 120));
+     and (r::jsonb->>'versao_schema') = '19', left(r, 120));
   perform t.afirma('backup não leva a imagem da assinatura', r not like '%assinatura_png%');
   perform t.afirma('exportação do backup é registrada na trilha', exists (select 1 from public.auditoria where acao = 'BACKUP_EXPORTADO')
      and t.como('gestor@x', 'select (public.verificar_auditoria()->>''ok'')') = 'true');
@@ -1259,8 +1259,8 @@ begin
      and not has_table_privilege('anon', 'public.delegacoes', 'select'));
 
   -- quem pode delegar
-  r := t.como('adm@x', $q$select public.usuarios_para_delegar()::text$q$);
-  perform t.afirma('ADM não delega (não é responsável por setor)', r like 'ERRO:%', r);
+  r := t.como('portaria@x', $q$select public.usuarios_para_delegar()::text$q$);
+  perform t.afirma('Portaria não delega (a delegação do ADM é testada na seção 19)', r like 'ERRO:%', r);
   r := t.como('jur@x', format($q$select public.painel_delegar_recebimento(%L, current_date, current_date, 'teste', '3333')::text$q$, v_jur_uid));
   perform t.afirma('não é possível delegar para si mesmo', r like 'ERRO:%outra pessoa%', r);
   r := t.como('jur@x', format($q$select public.painel_delegar_recebimento(%L, current_date, current_date, 'teste', '3333')::text$q$,
@@ -1479,7 +1479,7 @@ begin
      and not exists (select 1 from public.correcoes_dados where protocolo_id = v_id), r);
 
   -- versão do banco
-  perform t.afirma('versão do banco é a 18', public.versao_schema() = 18 and public._versao_esperada() = 18);
+  perform t.afirma('versão do banco é a atual', public.versao_schema() = public._versao_esperada());
   j := t.como('gestor@x', 'select public.painel_diagnostico()::text')::jsonb;
   perform t.afirma('diagnóstico reconhece a versão atual',
      exists (select 1 from jsonb_array_elements(j->'itens') i where i->>'item' = 'Versão do banco' and i->>'nivel' = 'ok'), j::text);
@@ -1522,5 +1522,59 @@ begin
   exception when others then perform t.afirma('chaves inválidas são recusadas', sqlerrm like '%inválidas%', sqlerrm);
   end;
   delete from public.push_config;
+end $$;
+-- ---------------------------------------------------------------- 19. delegação do ADM
+do $$
+declare r text; j jsonb; v_far uuid := (select id from auth.users where email = 'far@x'); v_del bigint; v_id bigint;
+  v_jur bigint := (select id from public.setores where nome = 'Jurídico');
+begin
+  -- sem delegação, a Farmácia (super_setor) não vê nem recebe como ADM
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Ofício para testar delegação do ADM','1111')::text$q$);
+  v_id := (r::jsonb->>'id')::bigint;
+  r := t.como('far@x', format('select public.pode_ver_protocolo(%s)::text', v_id));
+  perform t.afirma('sem delegação, setor não vê protocolo aguardando o ADM', r = 'false', r);
+  r := t.como('far@x', format($q$select public.confirmar_etapa(%s,2,'4455',null,%s)::text$q$, v_id, v_jur));
+  perform t.afirma('sem delegação, setor não recebe como ADM', r like 'ERRO:%permissão%', r);
+
+  -- a Portaria não delega; o ADM vê a lista de pessoas e delega
+  r := t.como('portaria@x', 'select public.usuarios_para_delegar()::text');
+  perform t.afirma('Portaria não delega recebimento', r like 'ERRO:%', r);
+  j := t.como('adm@x', 'select public.usuarios_para_delegar()::text')::jsonb;
+  perform t.afirma('ADM vê a lista de pessoas para delegar', jsonb_array_length(j) > 0
+     and exists (select 1 from jsonb_array_elements(j) u where (u->>'user_id')::uuid = v_far), j::text);
+  r := t.como('adm@x', format($q$select public.painel_delegar_recebimento(%L, current_date, current_date + 10, 'férias do ADM titular', '2222')::text$q$, v_far));
+  perform t.afirma('ADM delega a própria função', (r::jsonb->>'ok') = 'true', r);
+  v_del := (r::jsonb->>'id')::bigint;
+  perform t.afirma('delegação do ADM gravada sem setor', (select tipo = 'adm' and setor_id is null from public.delegacoes where id = v_del));
+
+  -- com a delegação, a Farmácia substitui o ADM
+  r := t.como('far@x', 'select public.minhas_delegacoes()::text');
+  perform t.afirma('a tela sabe que a pessoa substitui o ADM', (r::jsonb->>'adm') = 'true', r);
+  r := t.como('far@x', format('select public.pode_ver_protocolo(%s)::text', v_id));
+  perform t.afirma('substituto do ADM vê o protocolo aguardando o ADM', r = 'true', r);
+  j := t.como('far@x', 'select public.minhas_pendencias()::text')::jsonb;
+  perform t.afirma('substituto vê as pendências do ADM', exists (select 1 from jsonb_array_elements(j->'itens') i where (i->>'id')::bigint = v_id), j::text);
+  perform t.afirma('e-mails para o ADM incluem o substituto', (select email from public.perfis where user_id = v_far) = any (public._emails(array['adm'])));
+  r := t.como('far@x', format($q$select public.ajustar_prazo(%s, current_date + 20, 'prazo informado no ofício', '4455')::text$q$, v_id));
+  perform t.afirma('substituto ajusta prazo como o ADM', (r::jsonb->>'ok') = 'true', r);
+  r := t.como('far@x', format($q$select public.confirmar_etapa(%s,2,'4455',null,%s)::text$q$, v_id, v_jur));
+  perform t.afirma('substituto recebe como ADM (2ª etapa)', (r::jsonb->>'ok') = 'true', r);
+  perform t.afirma('trilha marca o recebimento via delegação',
+     exists (select 1 from public.auditoria where protocolo_id = v_id and acao = 'RECEBIMENTO_ADM' and (detalhes->>'via_delegacao')::boolean));
+  j := t.como('adm@x', 'select public.painel_listar_delegacoes()::text')::jsonb;
+  perform t.afirma('ADM vê a própria delegação na lista', exists (select 1 from jsonb_array_elements(j) d
+     where (d->>'id')::bigint = v_del and d->>'setor_nome' = 'ADM (2ª etapa)' and (d->>'minha')::boolean), j::text);
+
+  -- delegação de ADM não abre setores alheios
+  r := t.como('far@x', format($q$select public.confirmar_etapa(%s,3,'4455')::text$q$, v_id));
+  perform t.afirma('delegação de ADM não permite receber por outro setor', r like 'ERRO:%', r);
+
+  -- encerrada, o acesso volta ao normal
+  r := t.como('far@x', format($q$select public.painel_revogar_delegacao(%s,'4455')::text$q$, v_del));
+  perform t.afirma('substituto pode encerrar a delegação', (r::jsonb->>'ok') = 'true', r);
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Ofício depois da delegação do ADM','1111')::text$q$);
+  r := t.como('far@x', format($q$select public.confirmar_etapa(%s,2,'4455',null,%s)::text$q$, (r::jsonb->>'id')::bigint, v_jur));
+  perform t.afirma('encerrada a delegação, não recebe mais como ADM', r like 'ERRO:%permissão%', r);
+  perform t.afirma('e-mails para o ADM voltam a não incluir o substituto', not ((select email from public.perfis where user_id = v_far) = any (public._emails(array['adm']))));
 end $$;
 \echo '=== TODOS OS TESTES DO SCHEMA PASSARAM ==='

@@ -37,7 +37,11 @@ Use dois navegadores (ou uma janela anônima) para ver os usuários ao mesmo tem
 4. **Devolução e reencaminhamento** (novo protocolo de teste)
    - [ ] ADM encaminha ao setor A; o responsável do setor A **devolve** com justificativa. O ADM vê "Devolvido ao ADM".
    - [ ] O ADM **reencaminha** ao setor B. O setor A deixa de ver o protocolo.
-5. **Prazo**
+5. **Delegação do ADM**
+   - [ ] O ADM, em **Minha conta → Delegar recebimento**, delega a outra pessoa por alguns dias (PIN do ADM).
+   - [ ] A pessoa delegada entra: o topo mostra "substituindo o ADM" e ela recebe um protocolo como ADM com o PIN dela.
+   - [ ] O ADM (ou o gestor) encerra a delegação; a pessoa deixa de ver o botão de recebimento do ADM.
+6. **Prazo**
    - [ ] O ADM **ajusta o prazo** (justificativa + PIN). O gestor vê o prazo novo no livro.
 
 ## 3. Segurança e acesso (10 min)

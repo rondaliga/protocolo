@@ -397,6 +397,23 @@ fórmula) e **Imprimir/PDF**. Exportações e impressões também ficam registra
   mas preencher os campos ou corrigir dados dá erro até o banco ser atualizado.
 - A partir desta migração, a verificação da instalação pergunta a versão esperada à função `_versao_esperada()`.
 
+## 4Q. Avisos no celular sem segredos manuais (migração 18)
+
+A função `enviar-push` guarda e gera as próprias chaves no banco; ativar é um comando só. Veja o `GUIA_AVISOS_NO_CELULAR.md`.
+
+## 4R. Delegação também para o ADM (migração 19)
+
+- Quem é **ADM** agora também tem **Minha conta → Delegar recebimento** (antes era só para o responsável de setor).
+  Escolhe uma pessoa ativa, o período (até 180 dias), a justificativa e confirma com o próprio PIN.
+- Enquanto a delegação valer, a pessoa escolhida **substitui o ADM**: vê o Livro como o ADM, recebe os documentos na 2ª etapa
+  (escolhendo o setor de destino), reencaminha, ajusta prazo, corrige dados, vê as pendências do ADM no sino e recebe os
+  e-mails e avisos de chegada. No topo da tela aparece "substituindo o ADM (nome)".
+- Ela age sempre com **o próprio PIN e assinatura**; a trilha marca `via_delegacao`. A segregação de funções continua:
+  quem registrou um protocolo na Portaria não o recebe como ADM.
+- Delegante, substituto ou qualquer gestor encerram a delegação a qualquer momento; o gestor vê todas em
+  Painel → Setores e feriados → Delegações (a do ADM aparece como "ADM (2ª etapa)").
+- Lembrete: o **gestor** também pode fazer a etapa do ADM a qualquer momento, e havendo mais de um ADM ativo, qualquer um deles recebe.
+
 ## 4F. Versão 6 — backup agendado, verificação em duas etapas, aviso de logout e rascunho
 
 ### Backup diário cifrado (`.github/workflows/backup.yml`)
