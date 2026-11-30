@@ -5,7 +5,8 @@ Volume baixo (até ~10 correspondências/dia) e **plano gratuito** do Supabase e
 adotar nada pago sem o dono pedir. Toda a comunicação com o usuário é em **português do Brasil**.
 
 ## Projetos e repositórios
-- **Supabase do Protocolo:** projeto `pwvxteqbaojllfasjtlq` (`https://pwvxteqbaojllfasjtlq.supabase.co`), PostgreSQL 17.
+- **Supabase do Protocolo:** projeto `sqjdyfmybtfotqeamsoy` (`https://sqjdyfmybtfotqeamsoy.supabase.co`), PostgreSQL 17,
+  criado em 30/11/2026 em substituição ao antigo `pwvxteqbaojllfasjtlq` (não usar mais o antigo).
   - O dono também tem outro projeto Supabase, **"Liga WhatsApp" (Ligazap), que NÃO é deste sistema**. Nunca leia nem altere
     o Ligazap a partir deste repositório. Se o conector do Supabase listar só o Ligazap, avise que ele está na organização
     errada (claude.ai → Configurações → Conectores) em vez de procurar tabelas lá.
@@ -22,7 +23,9 @@ adotar nada pago sem o dono pedir. Toda a comunicação com o usuário é em **p
 2. **Antes de qualquer alteração no banco, rode o backup** (Actions do `protocolo-backup` → "Backup diário" → Run workflow)
    e confira que ficou verde.
 3. Atualizar o banco = aplicar `supabase/instalacao_completa.sql` inteiro (é idempotente e não apaga dados). Não aplique
-   migrações soltas fora de ordem. Depois confira a versão: `select public.versao_schema();` deve ser igual a
+   migrações soltas fora de ordem. Caminho preferido: Actions do `protocolo-backup` → **"Atualizar banco"** → Run workflow
+   (campo `confirmar` = `ATUALIZAR`, `ref` = branch do `protocolo` com o SQL): faz backup antes, aplica numa transação
+   única e confere a versão. O arquivo tem ~400 KB: não tente aplicá-lo pelo conector do Supabase. Depois confira a versão: `select public.versao_schema();` deve ser igual a
    `public._versao_esperada()`.
 4. **Ordem de publicação:** primeiro o banco, depois o merge no `main` (o merge publica o site).
 5. Nada de credenciais no chat; peça ao usuário para cadastrá-las no GitHub/Supabase.
