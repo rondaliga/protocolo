@@ -44,6 +44,9 @@ adotar nada pago sem o dono pedir. Toda a comunicação com o usuário é em **p
 - Adicione o arquivo em `scripts/gerar_instalacao.py` (lista `ARQUIVOS`), `supabase/tests/run_local.sh` (duas vezes) e
   `tests/e2e/preparar_db.sh`; regenere o `instalacao_completa.sql`; escreva testes em `supabase/tests/02_testes.sql`.
 - E-mails nunca levam a descrição nem os dados do documento (LGPD).
+- Avisos no celular (Web Push, migração 18): a Edge Function `enviar-push` (verify_jwt = false) lê a configuração no banco por
+  `push_config_servico()` (só service_role) e gera as próprias chaves VAPID; ativar/trocar com
+  `select public.admin_preparar_push('https://<projeto>.supabase.co/functions/v1/enviar-push');` (os aparelhos precisam reativar).
 
 ## Testes
 ```bash

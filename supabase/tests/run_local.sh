@@ -37,5 +37,7 @@ psql -v ON_ERROR_STOP=1 -q -d $DB -f ../16_delegacao_produtividade.sql >/dev/nul
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../16_delegacao_produtividade.sql >/dev/null
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../17_campos_estruturados.sql >/dev/null
 psql -v ON_ERROR_STOP=1 -q -d $DB -f ../17_campos_estruturados.sql >/dev/null
+psql -v ON_ERROR_STOP=1 -q -d $DB -f ../18_avisos_chaves_no_banco.sql >/dev/null
+psql -v ON_ERROR_STOP=1 -q -d $DB -f ../18_avisos_chaves_no_banco.sql >/dev/null
 psql -v ON_ERROR_STOP=1 -q -d $DB -f 02_testes.sql 2>&1 | sed -E 's/^psql:[^ ]+ [0-9]+: //'
 psql -qc "drop database $DB" postgres
