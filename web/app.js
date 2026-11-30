@@ -84,8 +84,7 @@
       if (98 - resto !== Number(d.slice(7, 9))) return { ok: false, valor: v, erro: 'O dígito verificador não confere. Confira os números do processo.' };
       return { ok: true, valor: `${d.slice(0, 7)}-${d.slice(7, 9)}.${d.slice(9, 13)}.${d.slice(13, 14)}.${d.slice(14, 16)}.${d.slice(16)}` };
     }
-    if (/^[0-9.\-/ ]+$/.test(v) && d.length > 13 && d.length < 20) return { ok: false, valor: v, erro: `Faltam ${20 - d.length} dígito(s) para o padrão CNJ (20 dígitos).` };
-    return { ok: true, valor: v };
+    return { ok: true, valor: v };       // outros formatos (SEI, processos antigos…) valem como texto
   }
   const normalizarRastreio = (v) => String(v || '').replace(/\s+/g, '').toUpperCase();
   function erroCampo(input, msg) {
@@ -94,10 +93,24 @@
     if (!el) { el = document.createElement('span'); el.className = 'campo-erro'; el.setAttribute('role', 'alert'); input.insertAdjacentElement('afterend', el); }
     el.textContent = msg; input.setAttribute('aria-invalid', 'true');
   }
+  // mesmas regras do banco (_campo_texto/_normalizar_rastreio): conferidas ANTES de enviar a foto, para não sobrar foto solta
+  const pareceCpf = (v) => /(^|\D)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/.test(v) || /(^|\D)\d{11}(?!\d)/.test(String(v).replace(/(\d)[\s.-]+(?=\d)/g, '$1'));
   function conferirCamposDoc(form) {      // formata e valida antes de enviar; devolve false (e foca) se houver erro
+    const falhar = (input, msg) => { erroCampo(input, msg); input.focus(); return false; };
+    limparErrosDoc(form);
     const proc = form.num_processo, r = conferirProcesso(proc.value);
-    if (r.ok) { proc.value = r.valor; erroCampo(proc, ''); } else { erroCampo(proc, r.erro); proc.focus(); return false; }
+    if (!r.ok) return falhar(proc, r.erro);
+    if (/(^|\D)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/.test(proc.value)) return falhar(proc, 'Isto parece um CPF. Informe só o número do processo.');
+    proc.value = r.valor;
     form.rastreio.value = normalizarRastreio(form.rastreio.value);
+    const rast = form.rastreio.value;
+    if (rast && !/^[A-Z0-9-]{5,40}$/.test(rast)) return falhar(form.rastreio, 'Use só letras e números (ex.: AA123456789BR).');
+    if (rast && /^\d{11}$/.test(rast.replace(/-/g, ''))) return falhar(form.rastreio, 'Isto parece um CPF. Confira o código no envelope.');
+    for (const [c, min] of [['remetente', 2], ['num_documento', 1], ['num_processo', 3]]) {
+      const v = form[c].value.trim().replace(/\s+/g, ' ');
+      if (v && v.length < min) return falhar(form[c], `Informe ao menos ${min} caracteres ou deixe em branco.`);
+      if (v && c !== 'num_processo' && pareceCpf(v)) return falhar(form[c], 'Isto parece um CPF. Informe só o necessário para identificar o documento.');
+    }
     return true;
   }
   function ligarCamposDoc(form) {

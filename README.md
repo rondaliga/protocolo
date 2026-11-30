@@ -62,7 +62,7 @@ legacy/                    versão Python anterior (referência)
    **Por fim, rode `supabase/06_inatividade.sql`** (tempo de inatividade ajustável — seção 4E).
    **Depois rode `supabase/07_mfa.sql`** (verificação em duas etapas — seção 4F) **`supabase/08_fluxo.sql`** (devolução, reencaminhamento e atalhos — seção 4G) **e `supabase/09_alertas_imediatos.sql`** (alertas imediatos e e-mail pelo Brevo — seção 4H).
    **Ordem obrigatória: schema.sql → 02 → 03 → … → 17 (pela numeração).** Se rodar um arquivo antigo de novo, rode os seguintes em seguida.
-   **Atalho:** cole `supabase/instalacao_completa.sql` (os nove arquivos na ordem certa, gerado por `scripts/gerar_instalacao.py`).
+   **Atalho:** cole `supabase/instalacao_completa.sql` (todos os arquivos na ordem certa, gerado por `scripts/gerar_instalacao.py`).
    Serve para instalação nova **e** para atualização, e pode ser executado quantas vezes quiser.
 3. **Authentication → Sign In / Providers → Email**: mantenha *Email* ligado e **desligue "Allow new users to sign up"**
    (cadastro público desabilitado — só o administrador cria usuários). Defina senha mínima de 10 caracteres.

@@ -1408,6 +1408,22 @@ begin
         'Fulano 123.456.789-09', null, null, null)::text$q$);
   perform t.afirma('CPF no remetente é recusado', r like 'ERRO:%CPF%', r);
 
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Carta registrada', '1111', null, 'correspondencia', false, null, null,
+        'Fulano 123 456 789 09', null, null, null)::text$q$);
+  perform t.afirma('CPF com espaços no remetente é recusado', r like 'ERRO:%CPF%', r);
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Carta registrada', '1111', null, 'correspondencia', false, null, null,
+        null, null, null, '12345678909')::text$q$);
+  perform t.afirma('CPF no campo de rastreio é recusado', r like 'ERRO:%CPF%', r);
+  r := t.como('portaria@x', $q$select public.registrar_protocolo('Processo antigo', '1111', null, 'correspondencia', false, null, null,
+        null, 'Ofício nº 77/2026', '12345678901', null)::text$q$);
+  perform t.afirma('processo antigo com 11 dígitos é aceito como texto', (r::jsonb->>'ok') = 'true', r);
+
+  -- conta técnica de teste não corrige protocolo de produção
+  perform t.como('gestor@x', format($q$select public.painel_definir_conta_teste(%L,true,'5555')::text$q$, (select id from auth.users where email = 'portaria@x')));
+  r := t.como('portaria@x', format($q$select public.corrigir_dados_documento(%s,'Mandado de intimação','Outro remetente',null,null,null,'tentativa da conta de teste','1111')::text$q$, v_id));
+  perform t.afirma('conta de teste não corrige protocolo de produção', r like 'ERRO:%não encontrado%', r);
+  perform t.como('gestor@x', format($q$select public.painel_definir_conta_teste(%L,false,'5555')::text$q$, (select id from auth.users where email = 'portaria@x')));
+
   -- leitura: detalhe e lista trazem os campos; busca acha pelo remetente, pelo rastreio e pelos dígitos do processo
   j := t.como('adm@x', format('select public.detalhe_protocolo(%s)::text', v_id))::jsonb;
   perform t.afirma('detalhe traz os dados do documento', j->>'remetente' = '2ª Vara Cível de Natal' and j->>'rastreio' = 'AA123456789BR', j::text);

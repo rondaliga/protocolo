@@ -43,7 +43,7 @@ jobs:
 
       - name: Manter as rotinas agendadas ativas
         run: |
-          privado="$(gh api "repos/${{ github.repository }}" --jq .private 2>/dev/null || echo false)"
+          privado="$(gh api "repos/${{ github.repository }}" --jq .private 2>/dev/null || echo true)"   # na dúvida, trata como privado (falha visível)
           echo "PRIVADO=$privado" >> "$GITHUB_ENV"
           [ "$privado" = "true" ] && { echo "Repositório privado: não é preciso."; exit 0; }
           for f in backup.yml notificacoes.yml; do

@@ -98,7 +98,9 @@ begin
   if length(v) < p_min or length(v) > p_max then
     raise exception '% deve ter entre % e % caracteres.', p_rotulo, p_min, p_max;
   end if;
-  if v ~ '(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)' then
+  -- confere também com os espaços entre números removidos (ex.: "123 456 789 09")
+  if v ~ '(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)'
+     or regexp_replace(v, '(\d)[\s.\-]+(?=\d)', '\1', 'g') ~ '(?<!\d)\d{11}(?!\d)' then
     raise exception '% parece conter um CPF. Informe apenas o necessário para identificar o documento.', p_rotulo;
   end if;
   return v;
@@ -120,7 +122,12 @@ begin
     return substr(d, 1, 7) || '-' || substr(d, 8, 2) || '.' || substr(d, 10, 4) || '.' || substr(d, 14, 1)
            || '.' || substr(d, 15, 2) || '.' || substr(d, 17, 4);
   end if;
-  return public._campo_texto(v, 3, 40, 'O nº do processo');
+  -- outros formatos: só tamanho e o CPF no formato usual (processos antigos podem ter 11 dígitos seguidos)
+  if length(v) < 3 or length(v) > 40 then raise exception 'O nº do processo deve ter entre 3 e 40 caracteres.'; end if;
+  if v ~ '(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)' then
+    raise exception 'O nº do processo parece conter um CPF. Informe apenas o número do processo.';
+  end if;
+  return v;
 end $$;
 
 create or replace function public._normalizar_rastreio(p text) returns text
@@ -130,6 +137,9 @@ begin
   if v = '' then return null; end if;
   if v !~ '^[A-Z0-9-]{5,40}$' then
     raise exception 'Código de rastreio inválido: use só letras e números (ex.: AA123456789BR).';
+  end if;
+  if regexp_replace(v, '-', '', 'g') ~ '^\d{11}$' then
+    raise exception 'O código de rastreio parece um CPF. Confira o código no envelope (ex.: AA123456789BR).';
   end if;
   return v;
 end $$;
@@ -243,6 +253,8 @@ begin
   end if;
   select * into v_p from public.protocolos where id = p_protocolo_id for update;
   if not found then raise exception 'Protocolo não encontrado.'; end if;
+  -- conta técnica de teste só mexe em protocolo de teste (mesma regra de visibilidade das telas)
+  if v_perfil.conta_teste and v_p.ambiente <> 'teste' then raise exception 'Protocolo não encontrado.'; end if;
 
   v_desc := public._validar_descricao(p_descricao);
   v_novo := jsonb_build_object(
@@ -402,8 +414,9 @@ begin
   p_offset := greatest(coalesce(p_offset, 0), 0);
   v_like := case when nullif(btrim(p_q), '') is null then null
                  else '%' || replace(replace(replace(left(btrim(p_q), 100), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
-  v_dig := nullif(regexp_replace(coalesce(p_q, ''), '\D', '', 'g'), '');
-  if v_dig is not null and length(v_dig) < 7 then v_dig := null; end if;   -- só busca "por dígitos" com 7 ou mais
+  -- busca "só pelos dígitos" do processo: quando o texto buscado é um número (com ou sem pontuação), de 7 dígitos ou mais
+  v_dig := case when btrim(coalesce(p_q, '')) ~ '^[0-9.\-/ ]+$' then nullif(regexp_replace(p_q, '\D', '', 'g'), '') end;
+  if v_dig is not null and length(v_dig) < 7 then v_dig := null; end if;
   v_so_producao := public._visibilidade_teste() = 'todos' and not coalesce(p_incluir_teste, false);
 
   with f as (
