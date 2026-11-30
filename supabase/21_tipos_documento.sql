@@ -4,7 +4,7 @@
 --
 -- Antes: só "Demanda judicial" e "Correspondência", com prazo e foto obrigatória em parâmetros soltos.
 -- Agora: o gestor cadastra os tipos (ex.: Ofício, Intimação, Nota fiscal, Exames, Encomenda) em
--- Painel → Setores e feriados → Tipos de documento, cada um com:
+-- Painel → Cadastros → Tipos de documento, cada um com:
 --   • prazo padrão em dias úteis (0 = sem prazo);   • se é sempre URGENTE;
 --   • se exige a foto do envelope;                   • ordem na lista e ativo/inativo (tipos nunca são apagados).
 -- Os dois tipos existentes continuam com o mesmo código ('judicial' e 'correspondencia') e herdam os

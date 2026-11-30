@@ -199,7 +199,7 @@ select public.admin_cadastrar_perfil('x@y.org','Fulano','super_setor','Superinte
 - **Usuários**: criar (e-mail, nome, papel, setor; senha e PIN provisórios gerados na tela), editar, **desativar/reativar** e **excluir** (só usuário inativo e que nunca participou de um protocolo)
   (encerra as sessões e bloqueia o login), **nova senha**, **novo PIN**, desbloquear PIN. Ações sensíveis pedem o **PIN do gestor**.
   Proteções: não é possível desativar/rebaixar a si mesmo nem o último gestor ativo.
-- Quatro abas: **Usuários**; **Sistema** (Identidade visual, Prazos e regras com parâmetros validados e Uso do sistema, com um índice "Ir para"); **Setores e feriados** (os feriados contam no cálculo de horas úteis); e **Backup e retenção**.
+- Quatro abas: **Usuários**; **Sistema** (Identidade visual, Prazos e regras com parâmetros validados e Uso do sistema, com um índice "Ir para"); **Cadastros** (tipos de documento, setores e feriados; os feriados contam no cálculo de horas úteis); e **Backup e retenção**. As delegações de recebimento ficam na aba **Usuários**.
 - **Logo e visual:** a logo da Liga Contra o Câncer (`web/assets/logo.png`, fundo transparente) é o padrão do sistema: login, topo, impressões, aba do navegador (`favicon.png`), app instalado (`icone-192.png`, `icone-512.png`, `apple-touch-icon.png`) e e-mail de boas-vindas. Um logotipo enviado em Painel → Sistema → Identidade tem prioridade no site (não nos e-mails). Para trocar a padrão, substitua `logo.png` mantendo o nome.
 - **Tema claro e escuro:** menu *Minha conta → Tema* (Automático segue o sistema operacional, Claro ou Escuro). A escolha fica só no navegador de cada pessoa. Impressões e PDF saem sempre em fundo branco.
 - Tudo é gravado na trilha de auditoria.
@@ -368,7 +368,7 @@ fórmula) e **Imprimir/PDF**. Exportações e impressões também ficam registra
 - **Delegação temporária de recebimento.** O responsável por um setor (`super_setor`) pode, em Minha conta → "Delegar recebimento", autorizar **outra pessoa já ativa no sistema** (de qualquer perfil) a receber e tramitar os documentos do seu setor por um período definido (ex.: férias, afastamento) — **sem precisar compartilhar o PIN**. A pessoa delegada confirma os recebimentos com o **próprio PIN e a própria assinatura**; a trilha de auditoria registra cada ato normalmente, com uma marca `via_delegacao` no detalhe, de forma totalmente transparente para qualquer gestor. A delegação:
   - é criada e encerrada com PIN (de quem delega, de quem foi delegado, ou de qualquer gestor — todos podem revogar);
   - vale só para o setor de quem delegou, não é "de mão dupla" e não dá acesso a nenhum outro setor;
-  - aparece, para todo gestor, no Painel de controle → Setores e feriados → "Delegações de recebimento", com a situação (agendada / em vigor / encerrada) e um botão para revogar qualquer uma a qualquer momento;
+  - aparece, para todo gestor, no Painel de controle → Usuários → "Delegações de recebimento", com a situação (agendada / em vigor / encerrada) e um botão para revogar qualquer uma a qualquer momento;
   - **limitação aceita:** se a pessoa delegada não for `super_setor` (por exemplo, for do ADM ou da Portaria), os protocolos do setor delegado não aparecem no atalho "Meus pendentes" dela — só no Livro de protocolos e por link direto. Isso foi uma escolha deliberada para não aumentar o escopo da mudança; pode ser revisto depois, se fizer falta no dia a dia.
 - **Relatório de produtividade por usuário.** O relatório gerencial (Painel de controle → Relatórios) ganhou uma tabela **"Produtividade por usuário"**: quantas etapas cada pessoa realizou no período (1ª/2ª/3ª), separadas por perfil e setor, e o tempo médio de resposta dela nas etapas 2ª e 3ª. Entra também na exportação em Excel e na impressão.
 - **Gráfico de tendência.** O gráfico "Registros por dia" passou a trazer duas séries — **registrados** e **concluídos** — lado a lado em cada dia, para o gestor perceber se o volume represado está crescendo (muitos registros, poucas conclusões) ou diminuindo.
@@ -411,7 +411,7 @@ A função `enviar-push` guarda e gera as próprias chaves no banco; ativar é u
 - Ela age sempre com **o próprio PIN e assinatura**; a trilha marca `via_delegacao`. A segregação de funções continua:
   quem registrou um protocolo na Portaria não o recebe como ADM.
 - Delegante, substituto ou qualquer gestor encerram a delegação a qualquer momento; o gestor vê todas em
-  Painel → Setores e feriados → Delegações (a do ADM aparece como "ADM (2ª etapa)").
+  Painel → Usuários → Delegações de recebimento (a do ADM aparece como "ADM (2ª etapa)").
 - Lembrete: o **gestor** também pode fazer a etapa do ADM a qualquer momento, e havendo mais de um ADM ativo, qualquer um deles recebe.
 
 ## 4S. E-mails com aparência institucional (migração 20)
@@ -426,7 +426,7 @@ A função `enviar-push` guarda e gera as próprias chaves no banco; ativar é u
 
 ## 4T. Tipos de documento, uso do espaço, avisos automáticos e entrega ao próprio ADM (migrações 21 e 22)
 
-- **Tipos de documento** (Painel → Setores e feriados → Tipos de documento): o gestor cadastra tipos como Ofício, Intimação,
+- **Tipos de documento** (Painel → Cadastros → Tipos de documento): o gestor cadastra tipos como Ofício, Intimação,
   Nota fiscal ou Exames, cada um com prazo padrão (dias úteis), se é sempre urgente e se exige a foto. Tipos não são apagados,
   só desativados. O relatório gerencial ganhou a tabela **Por tipo de documento**. Os prazos de "Demanda judicial" e
   "Correspondência" saíram de *Prazos e regras* e passaram para essa tela.
