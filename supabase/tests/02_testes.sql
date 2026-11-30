@@ -703,7 +703,7 @@ end $$;
 do $$
 declare r text;
 begin
-  perform t.afirma('schema_versao registra os 17 arquivos', (select count(*) from public.schema_versao) = 17 and public.versao_schema() = 17);
+  perform t.afirma('schema_versao registra os 18 arquivos', (select count(*) from public.schema_versao) = 18 and public.versao_schema() = 18);
   perform t.afirma('tabela schema_versao não é legível pelo cliente', not has_table_privilege('authenticated', 'public.schema_versao', 'select'));
   update public.parametros set valor = '4' where chave = 'alerta_prazo_dias';
   perform t.afirma('semáforo "vence em breve" acompanha o parâmetro de antecedência',
@@ -719,7 +719,7 @@ begin
   perform t.afirma('retenção é negada a quem não é gestor', r like 'ERRO:%', r);
   r := t.como('gestor@x', $q$select public.exportar_backup()::text$q$);
   perform t.afirma('gestor exporta o backup completo', (r::jsonb ? 'protocolos') and (r::jsonb ? 'tramites') and (r::jsonb ? 'auditoria')
-     and (r::jsonb->>'versao_schema') = '17', left(r, 120));
+     and (r::jsonb->>'versao_schema') = '18', left(r, 120));
   perform t.afirma('backup não leva a imagem da assinatura', r not like '%assinatura_png%');
   perform t.afirma('exportação do backup é registrada na trilha', exists (select 1 from public.auditoria where acao = 'BACKUP_EXPORTADO')
      and t.como('gestor@x', 'select (public.verificar_auditoria()->>''ok'')') = 'true');
@@ -1479,9 +1479,48 @@ begin
      and not exists (select 1 from public.correcoes_dados where protocolo_id = v_id), r);
 
   -- versão do banco
-  perform t.afirma('versão do banco é a 17', public.versao_schema() = 17 and public._versao_esperada() = 17);
+  perform t.afirma('versão do banco é a 18', public.versao_schema() = 18 and public._versao_esperada() = 18);
   j := t.como('gestor@x', 'select public.painel_diagnostico()::text')::jsonb;
-  perform t.afirma('diagnóstico reconhece a versão 17',
+  perform t.afirma('diagnóstico reconhece a versão atual',
      exists (select 1 from jsonb_array_elements(j->'itens') i where i->>'item' = 'Versão do banco' and i->>'nivel' = 'ok'), j::text);
+end $$;
+-- ---------------------------------------------------------------- 18. avisos no aparelho: chaves no banco
+do $$
+declare r text;
+begin
+  perform t.afirma('configuração do push só para a service_role',
+    has_function_privilege('service_role', 'public.push_config_servico()', 'execute')
+    and not has_function_privilege('authenticated', 'public.push_config_servico()', 'execute')
+    and not has_function_privilege('anon', 'public.push_config_servico()', 'execute'));
+  perform t.afirma('gravar chaves só para a service_role',
+    has_function_privilege('service_role', 'public.push_salvar_chaves(text,text)', 'execute')
+    and not has_function_privilege('authenticated', 'public.push_salvar_chaves(text,text)', 'execute'));
+  perform t.afirma('preparar o push não é exposto aos usuários',
+    not has_function_privilege('authenticated', 'public.admin_preparar_push(text)', 'execute')
+    and not has_function_privilege('anon', 'public.admin_preparar_push(text)', 'execute'));
+  r := t.como('gestor@x', 'select public.push_config_servico()::text');
+  perform t.afirma('gestor logado não lê a chave privada', r like 'ERRO:%', r);
+
+  r := public.admin_preparar_push('http://inseguro/functions/v1/enviar-push');
+  perform t.afirma('preparar exige endereço https da função', r like 'ERRO:%', r);
+
+  -- simula o que admin_preparar_push grava (sem chamar a rede) e a função gerando as chaves
+  delete from public.push_config;
+  insert into public.push_config (id, url, segredo, vapid_publica, vapid_privada, ativo)
+  values (1, 'https://x.supabase.co/functions/v1/enviar-push', repeat('s', 48), null, null, false);
+  perform t.afirma('sem chaves, a chave pública não é oferecida aos aparelhos', public.push_chave_publica() is null);
+  r := public.push_salvar_chaves(repeat('P', 87), repeat('k', 43));
+  perform t.afirma('a função grava as chaves geradas e ativa os avisos', r = 'OK'
+    and (select ativo and vapid_publica = repeat('P', 87) from public.push_config));
+  r := public.push_salvar_chaves(repeat('Q', 87), repeat('j', 43));
+  perform t.afirma('chaves em uso nunca são trocadas por engano', r like 'IGNORADO%'
+    and (select vapid_privada from public.push_config) = repeat('k', 43));
+  perform t.afirma('geração das chaves fica na trilha', exists (select 1 from public.auditoria where acao = 'PUSH_CHAVES_GERADAS'));
+  begin
+    perform public.push_salvar_chaves('curta', 'curta');
+    perform t.afirma('chaves inválidas são recusadas', false);
+  exception when others then perform t.afirma('chaves inválidas são recusadas', sqlerrm like '%inválidas%', sqlerrm);
+  end;
+  delete from public.push_config;
 end $$;
 \echo '=== TODOS OS TESTES DO SCHEMA PASSARAM ==='
